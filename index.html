@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>הטיול שלנו · יפן ותאילנד</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='30' fill='%23c8253a'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<section id="login" hidden>
+  <div class="login-card">
+    <div class="sun"></div>
+    <h1>הטיול שלנו</h1>
+    <p>יפן ← תאילנד · ינואר–פברואר 2027</p>
+    <form id="loginForm">
+      <label>סיסמה<input type="password" id="pw" autocomplete="current-password" required></label>
+      <button class="btn" type="submit">כניסה</button>
+      <p id="loginErr" class="err"></p>
+    </form>
+  </div>
+</section>
+
+<div id="app" hidden>
+<header class="top">
+  <div class="wrap bar">
+    <a href="#home" class="logo"><span class="dot"></span>הטיול שלנו</a>
+    <nav id="nav">
+      <a href="#home">בית</a>
+      <a href="#japan">🇯🇵 יפן</a>
+      <a href="#thailand">🇹🇭 תאילנד</a>
+      <a href="#bookings">כרטיסים</a>
+      <a href="#money">כסף</a>
+    </nav>
+  </div>
+</header>
+
+<main id="view" class="wrap"></main>
+<p id="status" class="wrap status"></p>
+<footer class="wrap foot">עמית ולינוי · <a href="#" id="logout">יציאה</a></footer>
+<button class="btn fab" id="add" aria-label="הוספה">+</button>
+</div>
+
+<dialog id="dlg"><form id="frm">
+<div class="row"><b id="fTitle">הוספה</b><button type="button" class="btn ghost" id="fClose">סגירה</button></div>
+<div class="g2">
+<label>סוג<select id="f_type"><option value="flight">טיסה</option><option value="hotel">מלון</option><option value="attraction">אטרקציה</option><option value="transport">תחבורה</option><option value="food">אוכל</option><option value="other">אחר / הוצאה</option></select></label>
+<label>מדינה<select id="f_country"><option value="JP">יפן</option><option value="TH">תאילנד</option></select></label>
+</div>
+<label>שם<input id="f_title" required></label>
+<div class="g2"><label>תאריך<input type="date" id="f_date"></label><label>עד (מלון)<input type="date" id="f_end"></label></div>
+<div class="g2"><label>שעה<input type="time" id="f_time"></label><label>עיר<input id="f_city"></label></div>
+<label>מספר הזמנה / אישור<input id="f_conf"></label>
+<label>כתובת<input id="f_addr"></label>
+<label>קישור (https)<input id="f_link" type="url"></label>
+<label>קובץ כרטיס (PDF / צילום)<input type="file" id="f_file" accept="image/*,application/pdf"></label>
+<div id="f_cur_file" class="note"></div>
+<div class="g2"><label>סכום<input id="f_amount" type="number" step="any" inputmode="decimal"></label><label>מטבע<select id="f_cur"><option>ILS</option><option>JPY</option><option>THB</option><option>USD</option></select></label></div>
+<div class="g2"><label>מי שילמה<select id="f_paid"><option value="">— עוד לא שולם</option><option>עמית</option><option>לינוי</option><option value="agency">כל אחת לעצמה / סוכנות</option></select></label>
+<label>בשביל מי<select id="f_split"><option value="both">שתינו (חצי-חצי)</option><option value="עמית">רק עמית</option><option value="לינוי">רק לינוי</option></select></label></div>
+<label>הערות<textarea id="f_notes" rows="4"></textarea></label>
+<div class="row"><button class="btn" type="submit">שמירה</button><button type="button" class="btn ghost" id="fDel">מחיקה</button></div>
+</form></dialog>
+
+<dialog id="det"><div class="det" id="detBody"></div></dialog>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
