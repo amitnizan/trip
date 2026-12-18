@@ -97,7 +97,9 @@ function renderHome() {
   const hotels = items.filter(i => i.type === 'hotel' && i.date && i.end).sort((a,b) => a.date.localeCompare(b.date));
   const today = fd(now);
   const upcoming = items.filter(i => i.date && i.date >= today && !isTodo(i) && i.type !== 'other').sort((a,b) => (a.date+(a.time||'')).localeCompare(b.date+(b.time||''))).slice(0, 4);
-  const todos = items.filter(isTodo).sort((a,b) => (a.date||'9').localeCompare(b.date||'9'));
+  const todos = items.filter(isTodo).sort((a,b) => ((a.prio||'3')+(a.bookBy||a.date||'9')).localeCompare((b.prio||'3')+(b.bookBy||b.date||'9')));
+  const PR = {'1':['🔴 דחוף','p1'],'2':['🟠 בקרוב','p2'],'3':['🟢 לא דחוף','p3']};
+  const left = d => { const n = Math.ceil((pd(d)-pd(today))/864e5); return n < 0 ? 'עבר התאריך!' : n === 0 ? 'היום!' : 'עוד '+n+' ימים'; };
   const checks = items.filter(i => i.type === 'other' && /^[✅⚠📌]/.test(i.title));
   const nights = (a,b) => Math.round((pd(b)-pd(a))/864e5);
   return `
@@ -113,7 +115,7 @@ function renderHome() {
     </div>
     <div>
       <h2 class="sec">⏳ עוד צריך להזמין</h2>
-      <div class="card">${todos.length ? todos.map(i => itemRow(i, [nice(i.date), i.city].filter(Boolean).join(' · '))).join('') : '<p class="note">הכל מוזמן 🎉</p>'}</div>
+      <div class="card">${todos.length ? [1,2,3].map(p => { const g = todos.filter(i => (i.prio||'3') == p); return g.length ? `<div class="prh ${PR[p][1]}">${PR[p][0]}</div>` + g.map(i => itemRow(i, [i.bookBy ? 'להזמין עד '+nice(i.bookBy)+' ('+left(i.bookBy)+')' : '', nice(i.date), i.city].filter(Boolean).join(' · '))).join('') : ''; }).join('') : '<p class="note">הכל מוזמן 🎉</p>'}</div>
       ${checks.length ? `<h2 class="sec">✅ לא לשכוח</h2><div class="card">${checks.map(i => itemRow(i, nice(i.date))).join('')}</div>` : ''}
       ${upcoming.length ? `<h2 class="sec">הבא בתור</h2><div class="card">${upcoming.map(i => itemRow(i, [nice(i.date), i.time].filter(Boolean).join(' · '))).join('')}</div>` : ''}
     </div>
@@ -191,7 +193,7 @@ function openForm(it) {
   $('fDel').textContent = 'מחיקה'; delete $('fDel').dataset.sure;
   const country = page === 'thailand' ? 'TH' : 'JP';
   const f = {type:'attraction', country, currency: country==='JP'?'JPY':'THB', split:'both', ...(it||{})};
-  [['type','type'],['country','country'],['title','title'],['date','date'],['end','end'],['time','time'],['city','city'],['conf','conf'],['addr','addr'],['link','link'],['amount','amount'],['cur','currency'],['paid','paidBy'],['split','split'],['notes','notes']].forEach(([i,k]) => $('f_'+i).value = f[k] ?? '');
+  [['type','type'],['country','country'],['title','title'],['date','date'],['end','end'],['time','time'],['city','city'],['conf','conf'],['addr','addr'],['link','link'],['amount','amount'],['cur','currency'],['paid','paidBy'],['split','split'],['notes','notes'],['bookby','bookBy'],['prio','prio']].forEach(([i,k]) => $('f_'+i).value = f[k] ?? '');
   $('f_file').value = '';
   $('f_cur_file').textContent = it?.fileName ? 'קובץ קיים: ' + it.fileName + ' (קובץ חדש יחליף אותו)' : '';
   $('dlg').showModal();
@@ -231,7 +233,7 @@ $('frm').addEventListener('submit', async e => {
   e.preventDefault();
   const g = i => $('f_'+i).value.trim();
   const old = items.find(i => i.id === editId) || {};
-  const it = {type:g('type'), country:g('country'), title:g('title'), date:g('date'), end:g('end'), time:g('time'), city:g('city'), conf:g('conf'), addr:g('addr'), link:g('link'), amount:g('amount'), currency:g('cur'), paidBy:g('paid'), split:g('split'), notes:g('notes'), fileId:old.fileId||'', fileName:old.fileName||''};
+  const it = {type:g('type'), country:g('country'), title:g('title'), date:g('date'), end:g('end'), time:g('time'), city:g('city'), conf:g('conf'), addr:g('addr'), link:g('link'), amount:g('amount'), currency:g('cur'), paidBy:g('paid'), split:g('split'), notes:g('notes'), bookBy:g('bookby'), prio:g('prio'), fileId:old.fileId||'', fileName:old.fileName||''};
   const file = $('f_file').files[0];
   try {
     if (file) {

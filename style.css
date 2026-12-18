@@ -97,3 +97,4 @@ input,select,textarea{font:16px Rubik,sans-serif;padding:10px;border:1px solid v
 .foot{color:var(--mute);font-size:14px;padding-block:30px 100px}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.prh{font-weight:700;margin:12px 0 6px}.prh:first-child{margin-top:0}.prh.p1{color:#c8253a}.prh.p2{color:#c76a00}.prh.p3{color:#2e7d32}
