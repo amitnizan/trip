@@ -152,7 +152,7 @@ input,select,textarea{font:16px Heebo,sans-serif;padding:10px 12px;border:1px so
 .timer::before{content:"";position:absolute;inset:0;background:radial-gradient(50% 90% at 100% 0%,#6366f122,transparent 70%),radial-gradient(50% 90% at 0% 100%,#14b8a622,transparent 70%)}
 .timer>*{position:relative}
 .timer small{display:block;color:var(--mute);font-size:14px;font-weight:500;letter-spacing:.02em}
-.tnum{display:flex;justify-content:center;gap:clamp(8px,3vw,28px);margin:8px 0 10px;direction:rtl}
+.tnum{display:flex;justify-content:center;gap:clamp(8px,3vw,28px);margin:8px 0 10px;direction:ltr}
 .tnum>div{min-width:clamp(64px,18vw,130px)}
 .tnum b{display:block;font-size:clamp(46px,11vw,96px);line-height:1;font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
 .tnum span{display:block;color:var(--mute);font-size:clamp(12px,2.6vw,15px);margin-top:6px;font-weight:600}
