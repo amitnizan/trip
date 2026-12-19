@@ -40,7 +40,7 @@ nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;background:var(--s
 nav a{color:var(--mute);text-decoration:none;padding:7px 13px;border-radius:10px;white-space:nowrap;font-weight:500;font-size:15px;transition:background .2s,color .2s}
 nav a:hover{color:var(--ink)}
 nav a.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
-@media(max-width:700px){.bar{padding-block:10px}nav{width:100%;justify-content:space-between}nav a{padding:7px 8px;font-size:14px}}
+@media(max-width:700px){.bar{padding-block:10px}nav{width:100%;justify-content:space-between}nav a{padding:7px 7px;font-size:13.5px}}
 
 /* hero */
 .hero{margin:22px 0 16px;border-radius:28px;overflow:hidden;position:relative;background:#0b0d12;color:#fff;padding:28px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
@@ -146,3 +146,41 @@ input,select,textarea{font:16px Heebo,sans-serif;padding:10px 12px;border:1px so
 .foot{color:var(--mute);font-size:14px;padding-block:30px 100px}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* countdown timer */
+.timer{margin:22px 0 0;border-radius:28px;padding:26px 20px 22px;text-align:center;background:var(--card);box-shadow:var(--shadow);position:relative;overflow:hidden}
+.timer::before{content:"";position:absolute;inset:0;background:radial-gradient(50% 90% at 100% 0%,#6366f122,transparent 70%),radial-gradient(50% 90% at 0% 100%,#14b8a622,transparent 70%)}
+.timer>*{position:relative}
+.timer small{display:block;color:var(--mute);font-size:14px;font-weight:500;letter-spacing:.02em}
+.tnum{display:flex;justify-content:center;gap:clamp(8px,3vw,28px);margin:8px 0 10px;direction:rtl}
+.tnum>div{min-width:clamp(64px,18vw,130px)}
+.tnum b{display:block;font-size:clamp(46px,11vw,96px);line-height:1;font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tnum span{display:block;color:var(--mute);font-size:clamp(12px,2.6vw,15px);margin-top:6px;font-weight:600}
+.hero{margin-top:16px}
+
+/* to-book link */
+.it .go{flex:none;align-self:center;margin-inline-start:auto;font-size:13px;font-weight:700;text-decoration:none;color:#fff;background:var(--grad);padding:6px 12px;border-radius:99px;white-space:nowrap}
+
+/* recommendations split */
+.rsec{border-radius:24px;padding:18px;margin-top:18px}
+.rsec.ppl{background:color-mix(in srgb,var(--th) 8%,transparent);border:1px solid color-mix(in srgb,var(--th) 25%,transparent)}
+.rsec.ai{background:color-mix(in srgb,var(--jp) 7%,transparent);border:1px solid color-mix(in srgb,var(--jp) 22%,transparent)}
+.rhead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rhead h3{margin:0;font-size:20px;font-weight:800}
+.rsec .city:first-of-type{margin-top:12px}
+.empty{background:var(--card);border:1px dashed var(--line);border-radius:16px;padding:18px;margin-top:12px;color:var(--mute)}
+
+/* info page */
+.infos{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;margin-top:10px}
+.isec h3,.gym h3,.mapcard h3{margin:0 0 6px;font-size:17px}
+.il{margin:0;padding-inline-start:18px}
+.il li{margin:7px 0;font-size:15px}
+.il li::marker{color:var(--acc)}
+.gym{background:var(--card);border-radius:var(--r);padding:18px;margin-top:14px;box-shadow:var(--shadow)}
+.inh{margin:8px 0;padding:8px 12px;border-radius:12px;font-size:14px}
+.inh.yes{background:color-mix(in srgb,#10b981 14%,transparent)}
+.inh.no{background:var(--soft)}
+.gopt{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.gopt .tag{font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc);margin-inline-end:8px}
+.gopt .info{margin:8px 0}
+.mapcard ol{padding-inline-start:20px}.mapcard li{margin:6px 0}

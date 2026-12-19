@@ -35,6 +35,7 @@
       <a href="#thailand">🇹🇭 תאילנד</a>
       <a href="#bookings">כרטיסים</a>
       <a href="#tips">המלצות</a>
+      <a href="#info">מידע</a>
       <a href="#money">כסף</a>
     </nav>
   </div>
@@ -63,7 +64,8 @@
 <div class="g2"><label>סכום<input id="f_amount" type="number" step="any" inputmode="decimal"></label><label>מטבע<select id="f_cur"><option>ILS</option><option>JPY</option><option>THB</option><option>USD</option></select></label></div>
 <div class="g2"><label>מי שילמה<select id="f_paid"><option value="">— עוד לא שולם</option><option>עמית</option><option>לינוי</option><option value="agency">כל אחת לעצמה / סוכנות</option></select></label>
 <label>בשביל מי<select id="f_split"><option value="both">שתינו (חצי-חצי)</option><option value="עמית">רק עמית</option><option value="לינוי">רק לינוי</option></select></label></div>
-<div class="g2"><label>להזמין עד<input type="date" id="f_bookby"></label><label>דחיפות<select id="f_prio"><option value="">—</option><option value="1">🔴 דחוף</option><option value="2">🟠 בקרוב</option><option value="3">🟢 לא דחוף</option></select></label></div>
+<label>גודל ההזמנה (קובע עד מתי להזמין)<select id="f_big"><option value="">אוטומטי (מלון/טיסה = גדולה)</option><option value="true">גדולה – מלון, טיסה, פארק, מסעדה מבוקשת: עד 1.1</option><option value="false">קטנה – לכל המאוחר 3 ימים לפני התאריך</option></select></label>
+<div class="g2"><label>להזמין עד (אם מוקדם יותר)<input type="date" id="f_bookby"></label><label>דחיפות<select id="f_prio"><option value="">—</option><option value="1">🔴 דחוף</option><option value="2">🟠 בקרוב</option><option value="3">🟢 לא דחוף</option></select></label></div>
 <label>פרטים מלאים (שורה לכל פרט, למשל "מושבים: 5A, 5B")<textarea id="f_info" rows="6" placeholder="סוג חדר: Twin&#10;ביטול: חינם עד 30.1&#10;כבודה: 20 ק&quot;ג"></textarea></label>
 <label>הערות<textarea id="f_notes" rows="4"></textarea></label>
 <div class="row"><button class="btn" type="submit">שמירה</button><button type="button" class="btn ghost" id="fDel">מחיקה</button></div>
@@ -84,6 +86,7 @@
 <dialog id="det"><div class="det" id="detBody"></div></dialog>
 
 <script src="config.js"></script>
+<script src="info.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -11,13 +11,19 @@ const fd = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+S
 const nice = s => s ? pd(s).toLocaleDateString('he-IL',{weekday:'short',day:'numeric',month:'short'}) : '';
 const money = (n,c) => Number(n).toLocaleString('he-IL',{maximumFractionDigits:c==='JPY'?0:2})+' '+({ILS:'₪',JPY:'¥',THB:'฿',USD:'$'}[c]||c);
 const DL = '2027-01-01';
-const dueBy = i => (!i.bookBy || i.bookBy > DL) ? DL : i.bookBy;
-const mapUrl = i => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(/[a-z]/i.test(i.addr||'') ? i.addr : [i.title, i.city].filter(Boolean).join(' '));
+const isBig = i => i.big === true || i.big === 'true' || (i.big == null && (i.type === 'hotel' || i.type === 'flight'));
+const minus = (d, n) => { const x = pd(d); x.setDate(x.getDate() - n); return fd(x); };
+/* big things (hotels, flights, parks, busy restaurants): by 1.1 · small things: at the latest 3 days before their date */
+const dueBy = i => { const cap = isBig(i) ? DL : (i.date ? minus(i.date, 3) : DL); return (i.bookBy && i.bookBy < cap) ? i.bookBy : cap; };
+const cityEn = c => { const k = Object.keys(CITY_EN).find(h => (c||'').includes(h)); return k ? CITY_EN[k] : ''; };
+const mapQ = i => i.place || (/[a-z]/i.test(i.addr||'') ? i.addr : [String(i.title||'').replace(/^[^\w\u0590-\u05FF]+/u,''), cityEn(i.city) || i.city].filter(Boolean).join(' '));
+const mapUrl = i => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(mapQ(i));
+const okUrl = u => /^https:\/\//.test(u || '');
 const isTodo = i => /^⏳|לא הוזמן/.test(i.title||'') || /^⏳/.test(i.notes||'');
 
 let pw = localStorage.getItem('trip_pw') || '';
-let docs = {}, items = [], recs = [], plans = {}, rates = {...DEF_RATES}, ranges = {...DEF_RANGE};
-let page = 'home', bookFilter = 'all', recFilter = 'all', editId = null, recId = null;
+let docs = {}, items = [], recs = [], gyms = [], files = {}, plans = {}, rates = {...DEF_RATES}, ranges = {...DEF_RANGE};
+let page = 'home', bookFilter = 'all', recFilter = 'all', infoC = 'JP', infoTab = 'info', editId = null, recId = null;
 
 async function rpc(fn, args) {
   const r = await fetch(TRIP.url + '/rest/v1/rpc/' + fn, {
@@ -32,11 +38,13 @@ async function rpc(fn, args) {
 
 function absorb(all) {
   docs = all || {};
-  items = []; recs = []; plans = {};
+  items = []; recs = []; gyms = []; plans = {};
   for (const [k, v] of Object.entries(docs)) {
     const [col, id] = k.split('/');
     if (col === 'items') items.push({id, ...v});
     else if (col === 'recs') recs.push({id, ...v});
+    else if (col === 'gyms') gyms.push({id, ...v});
+    else if (k === 'meta/files') files = v || {};
     else if (col === 'plans') plans[id] = v.text || '';
     else if (k === 'meta/rates') rates = {...DEF_RATES, ...v};
     else if (k === 'meta/ranges') ranges = {...DEF_RANGE, ...v};
@@ -65,7 +73,7 @@ $('logout').onclick = e => { e.preventDefault(); localStorage.removeItem('trip_p
 /* ---------- routing ---------- */
 function route() {
   page = (location.hash || '#home').slice(1).split('-')[0] || 'home';
-  if (!['home','japan','thailand','bookings','tips','money'].includes(page)) page = 'home';
+  if (!['home','japan','thailand','bookings','tips','info','money'].includes(page)) page = 'home';
   render();
   const sub = location.hash.match(/^#\w+-(d\d{4}-\d\d-\d\d)$/);
   if (sub) setTimeout(() => document.getElementById(sub[1])?.scrollIntoView({behavior:'smooth'}), 50);
@@ -84,35 +92,38 @@ function render() {
   else if (page === 'japan' || page === 'thailand') v.innerHTML = renderDays(country);
   else if (page === 'bookings') v.innerHTML = renderBook();
   else if (page === 'tips') v.innerHTML = renderTips();
+  else if (page === 'info') v.innerHTML = renderInfo();
   else v.innerHTML = renderMoney();
+  tick();
 }
 
-function itemRow(i, sub) {
+function itemRow(i, sub, extra = '') {
   const [ic, lb] = TYPES[i.type] || TYPES.other;
   const s = sub ?? [i.time, lb.replace(/ות$|ים$/, ''), i.city, i.conf && ('הזמנה '+i.conf)].filter(Boolean).join(' · ');
-  return `<div class="it${isTodo(i)?' todo':''}" data-id="${esc(i.id)}"><span class="ic">${ic}</span><div><b>${esc(i.title)}</b><small>${esc(s)}${(i.fileId||i.link)?' · 📎':''}</small></div></div>`;
+  return `<div class="it${isTodo(i)?' todo':''}" data-id="${esc(i.id)}"><span class="ic">${ic}</span><div><b>${esc(i.title)}</b><small>${esc(s)}${(i.fileId||(i.link&&!isTodo(i)))?' · 📎':''}</small></div>${extra}</div>`;
 }
 
 const pk = (c,d) => (c === 'TH' && d === ranges.TH[0]) ? 'TH-'+d : d;
 function days(c) { const [a,b] = ranges[c]; const out = []; for (let d = pd(a); d <= pd(b); d.setDate(d.getDate()+1)) out.push(fd(d)); return out; }
 
 function renderHome() {
-  const now = new Date(), ms = START - now;
-  const dd = Math.max(0, Math.floor(ms/864e5)), hh = Math.max(0, Math.floor(ms/36e5)%24);
+  const now = new Date();
   const hotels = items.filter(i => i.type === 'hotel' && i.date && i.end).sort((a,b) => a.date.localeCompare(b.date));
   const today = fd(now);
   const upcoming = items.filter(i => i.date && i.date >= today && !isTodo(i) && i.type !== 'other').sort((a,b) => (a.date+(a.time||'')).localeCompare(b.date+(b.time||''))).slice(0, 4);
-  const todos = items.filter(isTodo).sort((a,b) => ((a.prio||'3')+dueBy(a)).localeCompare((b.prio||'3')+dueBy(b)));
+  const todos = items.filter(isTodo).sort((a,b) => (dueBy(a)+(a.prio||'3')).localeCompare(dueBy(b)+(b.prio||'3')));
   const PR = {'1':['דחוף','p1'],'2':['בקרוב','p2'],'3':['לא דחוף','p3']};
   const left = d => { const n = Math.ceil((pd(d)-pd(today))/864e5); return n < 0 ? 'עבר התאריך!' : n === 0 ? 'היום!' : 'עוד '+n+' ימים'; };
   const checks = items.filter(i => i.type === 'other' && /^[✅⚠📌]/.test(i.title));
   const nights = (a,b) => Math.round((pd(b)-pd(a))/864e5);
+  const big = todos.filter(isBig).length;
+  const go = i => okUrl(i.link) ? `<a class="go" href="${esc(i.link)}" target="_blank" rel="noopener">להזמנה ↗</a>` : '';
   return `
+  ${timerHtml()}
   <section class="hero">
     <a class="half jp" href="#japan" style="color:#fff;text-decoration:none"><small>01 · JAPAN</small><h2>יפן</h2><p>2–24 בינואר · טוקיו, האקונה, קיוטו, הירושימה, אוסקה</p></a>
     <a class="half th" href="#thailand" style="color:#fff;text-decoration:none"><small>02 · THAILAND</small><h2>תאילנד</h2><p>24 בינואר – 21 בפברואר · צ'אנג מאי, פוקט, פי פי, קראבי, סמוי, בנגקוק</p></a>
   </section>
-  ${ms > 0 ? `<div class="count"><div><b>${dd}</b><span>ימים</span></div><div><b>${hh}</b><span>שעות</span></div><div><b>51</b><span>ימי טיול</span></div><div><b>2</b><span>מדינות</span></div></div>` : ''}
   <div class="grid2">
     <div>
       <h2 class="sec">המסלול</h2>
@@ -120,13 +131,25 @@ function renderHome() {
     </div>
     <div>
       <h2 class="sec">⏳ עוד צריך להזמין</h2>
-      <div class="dl">🎯 המטרה: <b>הכל מוזמן עד 1.1</b> – יום לפני הטיסה · נשארו ${todos.length} פריטים</div>
-      <div class="card">${todos.length ? [1,2,3].map(p => { const g = todos.filter(i => (i.prio||'3') == p); return g.length ? `<div class="prh ${PR[p][1]}">${PR[p][0]}</div>` + g.map(i => itemRow(i, ['להזמין עד '+nice(dueBy(i))+' ('+left(dueBy(i))+')', nice(i.date), i.city].filter(Boolean).join(' · '))).join('') : ''; }).join('') : '<p class="note">הכל מוזמן 🎉</p>'}</div>
+      <div class="dl">🎯 <b>הזמנות גדולות</b> (מלונות, טיסות, פארקים, מסעדות מבוקשות) – עד 1.1 · <b>קטנות</b> – לכל המאוחר 3 ימים לפני התאריך<br>נשארו ${todos.length} פריטים · ${big} גדולים</div>
+      <div class="card">${todos.length ? [1,2,3].map(p => { const g = todos.filter(i => (i.prio||'3') == p); return g.length ? `<div class="prh ${PR[p][1]}">${PR[p][0]}</div>` + g.map(i => itemRow(i, [(isBig(i)?'גדול · ':'')+'להזמין עד '+nice(dueBy(i))+' ('+left(dueBy(i))+')', nice(i.date), i.city].filter(Boolean).join(' · '), go(i))).join('') : ''; }).join('') : '<p class="note">הכל מוזמן 🎉</p>'}</div>
       ${checks.length ? `<h2 class="sec">✅ לא לשכוח</h2><div class="card">${checks.map(i => itemRow(i, nice(i.date))).join('')}</div>` : ''}
       ${upcoming.length ? `<h2 class="sec">הבא בתור</h2><div class="card">${upcoming.map(i => itemRow(i, [nice(i.date), i.time].filter(Boolean).join(' · '))).join('')}</div>` : ''}
     </div>
   </div>`;
 }
+
+function timerHtml() {
+  return `<section class="timer" id="timer"><small>הטיסה ליפן ממריאה בעוד</small><div class="tnum">${['ימים','שעות','דקות','שניות'].map(u => `<div><b>00</b><span>${u}</span></div>`).join('')}</div><small>LY 091 · שבת 2.1 · 21:45 · נתב"ג ← נאריטה</small></section>`;
+}
+function tick() {
+  const t = $('timer'); if (!t) return;
+  const ms = START - new Date();
+  if (ms <= 0) { t.querySelector('.tnum').innerHTML = '<div><b>✈</b><span>יצאנו לדרך!</span></div>'; return; }
+  const v = [Math.floor(ms/864e5), Math.floor(ms/36e5)%24, Math.floor(ms/6e4)%60, Math.floor(ms/1e3)%60];
+  t.querySelectorAll('.tnum b').forEach((b, n) => b.textContent = n ? String(v[n]).padStart(2,'0') : v[n]);
+}
+setInterval(tick, 1000);
 
 function renderDays(c) {
   const its = items.filter(i => i.country === c), today = fd(new Date()), ds = days(c);
@@ -163,17 +186,66 @@ function renderTips() {
   const key = r => (r.country === 'TH' ? '🇹🇭 ' : '🇯🇵 ') + (r.city || 'כללי');
   const order = ['כללי','טוקיו','האקונה','קיוטו','הירושימה','אוסקה','נארה',"צ'אנג מאי",'פוקט','קו פיפי','קראבי','קו סמוי','בנגקוק'];
   const rank = k => (k.startsWith('🇹🇭') ? 100 : 0) + ((order.indexOf(k.slice(5)) + 99) % 99);
-  const cities = [...new Set(list.map(key))].sort((a,b) => rank(a) - rank(b) || a.localeCompare(b));
+  const block = l => { const cities = [...new Set(l.map(key))].sort((a,b) => rank(a) - rank(b) || a.localeCompare(b));
+    return cities.map(c => `<div class="city">${esc(c)}</div><div class="recs">${l.filter(r => key(r) === c).map(r => `<div class="rec" data-rid="${esc(r.id)}"><span class="tag">${RCAT[r.cat]||'•'} ${esc(r.cat||'')}</span><b>${esc(r.title)}</b><p>${esc(r.text||'')}</p>${r.by && r.by !== 'Claude' ? `<span class="by">ממליצה: ${esc(r.by)}</span>` : ''}</div>`).join('')}</div>`).join(''); };
+  const mine = list.filter(r => r.by === 'Claude'), ppl = list.filter(r => r.by !== 'Claude');
   return `<div class="row"><h2 class="sec">המלצות</h2><button class="btn" id="addRec">+ המלצה</button></div>
   <div class="chips">${[['all','הכל'],['JP','🇯🇵 יפן'],['TH','🇹🇭 תאילנד']].map(([k,l]) => `<button data-rf="${k}" class="${f===k?'on':''}">${l}</button>`).join('')}</div>
-  ${cities.map(c => `<div class="city">${esc(c)}</div><div class="recs">${list.filter(r => key(r) === c).map(r => `<div class="rec" data-rid="${esc(r.id)}"><span class="tag">${RCAT[r.cat]||'•'} ${esc(r.cat||'')}</span><b>${esc(r.title)}</b><p>${esc(r.text||'')}</p>${r.by?`<span class="by">ממליצה: ${esc(r.by)}</span>`:''}</div>`).join('')}</div>`).join('') || '<p class="note">עוד אין המלצות</p>'}`;
+  <section class="rsec ppl"><div class="rhead"><h3>💬 המלצות מאנשים</h3><span class="note">מחברים, ממשפחה ומאיתנו · ${ppl.length}</span></div>
+  ${block(ppl) || '<div class="empty">עוד אין כאן המלצות. שמעתן על מקום טוב? לחצו על <b>+ המלצה</b> וכתבו מי המליץ.</div>'}</section>
+  <section class="rsec ai"><div class="rhead"><h3>✨ ההמלצות של Claude</h3><span class="note">${mine.length} המלצות</span></div>
+  ${block(mine) || '<p class="note">אין המלצות</p>'}</section>`;
 }
 function openRec(r) {
   recId = r?.id || null; $('rTitle').textContent = r ? 'עריכת המלצה' : 'המלצה חדשה'; $('rDel').hidden = !r;
   $('rDel').textContent = 'מחיקה'; delete $('rDel').dataset.sure;
-  const f = {country: recFilter === 'TH' ? 'TH' : 'JP', cat: 'אוכל', ...(r||{})};
+  const f = {country: recFilter === 'TH' ? 'TH' : 'JP', cat: 'אוכל', by: 'עמית', ...(r||{})};
   ['country','city','cat','by','title','text','link'].forEach(k => $('r_'+k).value = f[k] ?? '');
   $('rdlg').showModal();
+}
+
+function renderInfo() {
+  const c = infoC, tab = infoTab;
+  const head = `<h2 class="sec">מידע חשוב</h2>
+  <div class="chips">${[['JP','🇯🇵 יפן'],['TH','🇹🇭 תאילנד']].map(([k,l]) => `<button data-ic="${k}" class="${c===k?'on':''}">${l}</button>`).join('')}</div>
+  <div class="chips">${[['info','ℹ️ מידע שימושי'],['gym','🏋️ חדרי כושר'],['map','🗺 קובץ למפות']].map(([k,l]) => `<button data-it="${k}" class="${tab===k?'on':''}">${l}</button>`).join('')}</div>`;
+  if (tab === 'map') return head + `<div class="card mapcard"><h3>🗺 כל המקומות במפות גוגל</h3>
+    <p>קובץ אחד עם כל המלונות, שדות התעופה, הכרטיסים שהוזמנו, חדרי הכושר וההמלצות – של יפן וגם של תאילנד. הוא נוצר מחדש מהאתר בכל הורדה, אז תמיד מעודכן.</p>
+    <button class="btn" id="dlMap">⬇️ הורדת הקובץ למפות גוגל</button>
+    <ol><li>במחשב, נכנסות ל-<a href="https://www.google.com/maps/d/" target="_blank" rel="noopener">mymaps.google.com</a> ולוחצות <b>Create a new map</b>.</li>
+    <li>לוחצות <b>Import</b> ובוחרות את הקובץ שהורדתן.</li>
+    <li>כשהוא שואל על מיקום – מסמנות <b>Address</b>. על כותרת – <b>Name</b>.</li>
+    <li>צבע לכל סוג: לוחצות על סמל המברשת ← <b>Group places by</b> ← <b>Category</b>.</li>
+    <li>בטלפון: אפליקציית Google Maps ← <b>שמורים</b> ← <b>מפות</b>. משתפות את המפה עם לינוי מכפתור השיתוף.</li></ol>
+    <p class="note">אי אפשר לייבא קובץ ישירות לאפליקציית Google Maps בטלפון – רק דרך My Maps, ומשם המפה מופיעה באפליקציה.</p></div>`;
+  if (tab === 'gym') {
+    const g = gyms.filter(x => x.country === c).sort((a,b) => (a.ord||0) - (b.ord||0));
+    const opt = o => `<div class="gopt"><span class="tag">${esc(o.label||'')}</span><b>${esc(o.name)}</b>
+      <dl class="info">${[['כתובת',o.addr],['מרחק',o.walk],['מחיר',o.price],['שעות',o.hours],['הרשמה',o.reg],['הערות',o.notes],['טלפון',o.phone]].filter(([,v]) => v).map(([k,v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+      <div class="btns"><a class="btn ghost" href="${esc(mapUrl({title:o.name, place:o.place || (o.name + ' ' + (o.addr||''))}))}" target="_blank" rel="noopener">📍 במפה</a>${okUrl(o.link)?`<a class="btn ghost" href="${esc(o.link)}" target="_blank" rel="noopener">אתר ↗</a>`:''}</div></div>`;
+    const f = files['gym'+c];
+    return head + `<div class="card"><h3 style="margin-top:0">דברים שחשוב לדעת</h3><ul class="il">${(GYM_TIPS[c]||[]).map(x => `<li>${x}</li>`).join('')}</ul>${f?`<button class="btn ghost" data-file="${esc(f.fid)}" data-fname="${esc(f.name)}">📄 הקובץ המקורי</button>`:''}</div>
+    ${g.map(x => `<section class="gym"><div class="dh"><b>${esc(x.city)} · ${esc(x.hotel)}</b><span>${esc(x.nights||'')}</span></div>
+      <p class="inh ${/^יש/.test(x.inHotel||'')?'yes':'no'}">🏨 חדר כושר במלון: <b>${esc(x.inHotel||'לא ידוע')}</b></p>
+      ${x.note?`<p class="note">${esc(x.note)}</p>`:''}
+      ${(x.opts||[]).map(opt).join('')}</section>`).join('') || '<p class="note">עוד אין מידע</p>'}`;
+  }
+  return head + `<div class="infos">${(INFO[c]||[]).map(s => `<div class="card isec"><h3>${s.ic} ${esc(s.t)}</h3><ul class="il">${s.l.map(x => `<li>${x}</li>`).join('')}</ul></div>`).join('')}</div>
+  <h2 class="sec">📝 ההערות שלנו</h2><textarea class="plan" data-d="info-${c}" placeholder="מספר פוליסת ביטוח, טלפון חירום של הביטוח, דברים שגילינו בדרך…">${esc(plans['info-'+c]||'')}</textarea>`;
+}
+
+function mapCsv() {
+  const rows = [['Name','Address','Category','Country','Dates','Notes']];
+  const dt = i => [i.date && nice(i.date), i.end && nice(i.end)].filter(Boolean).join(' – ');
+  const cc = c => c === 'TH' ? 'Thailand' : 'Japan';
+  const addrOf = i => { const a = (i.info||[]).find(([k]) => k === 'כתובת')?.[1] || ''; return /^[\x00-\x7F]+$/.test(a) ? a : ''; };
+  items.filter(i => i.type === 'hotel' && !isTodo(i)).forEach(i => rows.push([i.title, i.place || addrOf(i) || (i.title + ', ' + cityEn(i.city) + ', ' + cc(i.country)), '🏨 מלון', cc(i.country), dt(i), i.conf ? 'הזמנה ' + i.conf : '']));
+  AIRPORTS.forEach(([n, a, c]) => rows.push([n, a, '✈ שדה תעופה', cc(c), '', '']));
+  items.filter(i => (i.type === 'attraction' || i.type === 'food') && i.date && !isTodo(i)).forEach(i => rows.push([i.title, mapQ(i), '🎟 מוזמן', cc(i.country), dt(i), '']));
+  items.filter(i => (i.type === 'attraction' || i.type === 'food') && isTodo(i) && i.place).forEach(i => rows.push([i.title, mapQ(i), '⏳ עוד להזמין', cc(i.country), dt(i), '']));
+  gyms.forEach(g => (g.opts||[]).filter(o => o.place).forEach(o => rows.push([o.name, o.place, '🏋️ חדר כושר', cc(g.country), '', [o.label, o.price, o.hours].filter(Boolean).join(' · ')])));
+  recs.filter(r => r.place).forEach(r => rows.push([r.title, r.place, (r.by === 'Claude' ? '✨ המלצה של Claude' : '💬 המלצה') , cc(r.country), '', [r.cat, r.text].filter(Boolean).join(' · ')]));
+  return '\ufeff' + rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""').replace(/\n/g, ' ') + '"').join(',')).join('\r\n');
 }
 
 function settle() {
@@ -220,6 +292,7 @@ function openForm(it) {
   const country = page === 'thailand' ? 'TH' : 'JP';
   const f = {type:'attraction', country, currency: country==='JP'?'JPY':'THB', split:'both', ...(it||{})};
   [['type','type'],['country','country'],['title','title'],['date','date'],['end','end'],['time','time'],['city','city'],['conf','conf'],['addr','addr'],['link','link'],['amount','amount'],['cur','currency'],['paid','paidBy'],['split','split'],['notes','notes'],['bookby','bookBy'],['prio','prio']].forEach(([i,k]) => $('f_'+i).value = f[k] ?? '');
+  $('f_big').value = f.big == null ? '' : String(f.big === true || f.big === 'true');
   $('f_info').value = (f.info || []).map(([k,v]) => k + ': ' + v).join('\n');
   $('f_file').value = '';
   $('f_cur_file').textContent = it?.fileName ? 'קובץ קיים: ' + it.fileName + ' (קובץ חדש יחליף אותו)' : '';
@@ -227,15 +300,15 @@ function openForm(it) {
 }
 function showDet(it) {
   const [ic, lb] = TYPES[it.type] || TYPES.other;
-  const link = it.link && /^https:\/\//.test(it.link) ? `<a class="btn ghost" href="${esc(it.link)}" target="_blank" rel="noopener">קישור ↗</a>` : '';
+  const link = okUrl(it.link) ? `<a class="btn${isTodo(it)?'':' ghost'}" href="${esc(it.link)}" target="_blank" rel="noopener">${isTodo(it)?'🔗 לאתר ההזמנה':'קישור ↗'}</a>` : '';
   const file = it.fileId ? `<button class="btn ghost" id="dFile">📎 ${esc(it.fileName || 'פתיחת כרטיס')}</button>` : '';
   $('detBody').innerHTML = `<h2 style="margin:0 0 6px">${ic} ${esc(it.title)}</h2>
   <p>${esc(nice(it.date))}${it.end?' – '+esc(nice(it.end)):''} ${esc(it.time||'')}</p>
-  ${isTodo(it) ? `<p class="dl">⏳ עוד לא הוזמן · להזמין עד <b>${esc(nice(dueBy(it)))}</b></p>` : (it.type==='hotel'||it.type==='flight' ? '<p class="note">✅ מאושר</p>' : '')}
+  ${isTodo(it) ? `<p class="dl">⏳ עוד לא הוזמן · להזמין עד <b>${esc(nice(dueBy(it)))}</b> · ${isBig(it)?'הזמנה גדולה (עד 1.1)':'הזמנה קטנה (עד 3 ימים לפני)'}</p>` : (it.type==='hotel'||it.type==='flight' ? '<p class="note">✅ מאושר</p>' : '')}
   ${it.city?`<p>📍 ${esc(it.city)}</p>`:''}
   ${it.conf?`<p>מספר הזמנה: <b>${esc(it.conf)}</b></p>`:''}
   ${it.info?.length ? `<dl class="info">${it.info.map(([k,v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : (it.addr?`<p>${esc(it.addr)}</p>`:'')}
-  <div class="btns">${file}${link}${(it.addr || it.type==='hotel' || it.type==='attraction' || it.type==='food') ? `<a class="btn ghost" href="${esc(mapUrl(it))}" target="_blank" rel="noopener">📍 במפה</a>` : ''}</div>
+  <div class="btns">${file}${link}${(it.addr || it.place || it.type==='hotel' || it.type==='attraction' || it.type==='food') ? `<a class="btn ghost" href="${esc(mapUrl(it))}" target="_blank" rel="noopener">📍 במפה</a>` : ''}</div>
   ${+it.amount?`<p>💰 ${esc(money(it.amount,it.currency||'ILS'))} · ${esc(it.paidBy==='agency'?'כל אחת לעצמה':it.paidBy?'שילמה: '+it.paidBy:'עוד לא שולם')}</p>`:''}
   ${it.notes?(it.info?.length?`<details><summary class="note">הערות נוספות</summary><p style="white-space:pre-wrap">${esc(it.notes)}</p></details>`:`<p style="white-space:pre-wrap">${esc(it.notes)}</p>`):''}
   <div class="row"><button class="btn" id="dEdit">עריכה</button><button class="btn ghost" id="dClose">סגירה</button></div>`;
@@ -249,7 +322,12 @@ function showDet(it) {
 $('add').onclick = () => openForm(null);
 $('fClose').onclick = () => $('dlg').close();
 $('view').addEventListener('click', e => {
+  if (e.target.closest('a.go')) return;
   const fb = e.target.closest('[data-f]'); if (fb) { bookFilter = fb.dataset.f; render(); return; }
+  const ic = e.target.closest('[data-ic]'); if (ic) { infoC = ic.dataset.ic; render(); return; }
+  const itb = e.target.closest('[data-it]'); if (itb) { infoTab = itb.dataset.it; render(); return; }
+  const fl = e.target.closest('[data-file]'); if (fl) { openFile(fl.dataset.file, fl.dataset.fname); return; }
+  if (e.target.closest('#dlMap')) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([mapCsv()], {type:'text/csv;charset=utf-8'})); a.download = 'trip-map.csv'; document.body.append(a); a.click(); a.remove(); return; }
   const rf = e.target.closest('[data-rf]'); if (rf) { recFilter = rf.dataset.rf; render(); return; }
   if (e.target.closest('#addRec')) { openRec(null); return; }
   const rc = e.target.closest('[data-rid]'); if (rc) { const r = recs.find(x => x.id === rc.dataset.rid); if (r) openRec(r); return; }
@@ -266,7 +344,7 @@ $('frm').addEventListener('submit', async e => {
   e.preventDefault();
   const g = i => $('f_'+i).value.trim();
   const old = items.find(i => i.id === editId) || {};
-  const it = {type:g('type'), country:g('country'), title:g('title'), date:g('date'), end:g('end'), time:g('time'), city:g('city'), conf:g('conf'), addr:g('addr'), link:g('link'), amount:g('amount'), currency:g('cur'), paidBy:g('paid'), split:g('split'), notes:g('notes'), bookBy:g('bookby'), prio:g('prio'), info:g('info').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = l.indexOf(':'); return m > 0 ? [l.slice(0,m).trim(), l.slice(m+1).trim()] : ['', l]; }), fileId:old.fileId||'', fileName:old.fileName||''};
+  const it = {type:g('type'), country:g('country'), title:g('title'), date:g('date'), end:g('end'), time:g('time'), city:g('city'), conf:g('conf'), addr:g('addr'), link:g('link'), amount:g('amount'), currency:g('cur'), paidBy:g('paid'), split:g('split'), notes:g('notes'), bookBy:g('bookby'), prio:g('prio'), big: g('big') === '' ? null : g('big') === 'true', place: old.place || '', info:g('info').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = l.indexOf(':'); return m > 0 ? [l.slice(0,m).trim(), l.slice(m+1).trim()] : ['', l]; }), fileId:old.fileId||'', fileName:old.fileName||''};
   const file = $('f_file').files[0];
   try {
     if (file) {
@@ -290,7 +368,9 @@ $('fDel').onclick = async () => {
 $('rClose').onclick = () => $('rdlg').close();
 $('rfrm').addEventListener('submit', async e => {
   e.preventDefault();
-  const r = {}; ['country','city','cat','by','title','text','link'].forEach(k => r[k] = $('r_'+k).value.trim());
+  const r = {};
+  ['country','city','cat','by','title','text','link'].forEach(k => r[k] = $('r_'+k).value.trim());
+  const oldR = recs.find(x => x.id === recId); if (oldR?.place) r.place = oldR.place;
   const id = recId || ('r' + Date.now().toString(36) + Math.random().toString(36).slice(2,6));
   try { await save('recs/'+id, r); $('rdlg').close(); $('status').textContent = 'נשמר ✓'; render(); }
   catch (err) { $('status').textContent = 'שגיאה: ' + (err.message || err); }
