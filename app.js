@@ -245,7 +245,8 @@ function mapCsv() {
   items.filter(i => (i.type === 'attraction' || i.type === 'food') && isTodo(i) && i.place).forEach(i => rows.push([i.title, mapQ(i), '⏳ עוד להזמין', cc(i.country), dt(i), '']));
   gyms.forEach(g => (g.opts||[]).filter(o => o.place).forEach(o => rows.push([o.name, o.place, '🏋️ חדר כושר', cc(g.country), '', [o.label, o.price, o.hours].filter(Boolean).join(' · ')])));
   recs.filter(r => r.place).forEach(r => rows.push([r.title, r.place, (r.by === 'Claude' ? '✨ המלצה של Claude' : '💬 המלצה') , cc(r.country), '', [r.cat, r.text].filter(Boolean).join(' · ')]));
-  return '\ufeff' + rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""').replace(/\n/g, ' ') + '"').join(',')).join('\r\n');
+  const cell = v => { const t = String(v ?? '').replace(/[\r\n]+/g, ' ').trim(); return /[",]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  return rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 
 function settle() {
