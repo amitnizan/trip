@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>הטיול שלנו · יפן ותאילנד</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='30' fill='%23c8253a'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='15' y='15' width='70' height='70' rx='22' fill='%236366f1'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -34,6 +34,7 @@
       <a href="#japan">🇯🇵 יפן</a>
       <a href="#thailand">🇹🇭 תאילנד</a>
       <a href="#bookings">כרטיסים</a>
+      <a href="#tips">המלצות</a>
       <a href="#money">כסף</a>
     </nav>
   </div>
@@ -63,8 +64,21 @@
 <div class="g2"><label>מי שילמה<select id="f_paid"><option value="">— עוד לא שולם</option><option>עמית</option><option>לינוי</option><option value="agency">כל אחת לעצמה / סוכנות</option></select></label>
 <label>בשביל מי<select id="f_split"><option value="both">שתינו (חצי-חצי)</option><option value="עמית">רק עמית</option><option value="לינוי">רק לינוי</option></select></label></div>
 <div class="g2"><label>להזמין עד<input type="date" id="f_bookby"></label><label>דחיפות<select id="f_prio"><option value="">—</option><option value="1">🔴 דחוף</option><option value="2">🟠 בקרוב</option><option value="3">🟢 לא דחוף</option></select></label></div>
+<label>פרטים מלאים (שורה לכל פרט, למשל "מושבים: 5A, 5B")<textarea id="f_info" rows="6" placeholder="סוג חדר: Twin&#10;ביטול: חינם עד 30.1&#10;כבודה: 20 ק&quot;ג"></textarea></label>
 <label>הערות<textarea id="f_notes" rows="4"></textarea></label>
 <div class="row"><button class="btn" type="submit">שמירה</button><button type="button" class="btn ghost" id="fDel">מחיקה</button></div>
+</form></dialog>
+
+<dialog id="rdlg"><form id="rfrm">
+<div class="row"><b id="rTitle">המלצה חדשה</b><button type="button" class="btn ghost" id="rClose">סגירה</button></div>
+<div class="g2"><label>מדינה<select id="r_country"><option value="JP">יפן</option><option value="TH">תאילנד</option></select></label>
+<label>עיר / אזור<input id="r_city" required></label></div>
+<div class="g2"><label>סוג<select id="r_cat"><option>אוכל</option><option>אטרקציה</option><option>טבע</option><option>קניות</option><option>לילה</option><option>טיפ</option></select></label>
+<label>מי המליצה<input id="r_by" placeholder="עמית / חברה / Claude"></label></div>
+<label>שם<input id="r_title" required></label>
+<label>למה כדאי<textarea id="r_text" rows="4"></textarea></label>
+<label>קישור (https)<input id="r_link" type="url"></label>
+<div class="row"><button class="btn" type="submit">שמירה</button><button type="button" class="btn ghost" id="rDel">מחיקה</button></div>
 </form></dialog>
 
 <dialog id="det"><div class="det" id="detBody"></div></dialog>

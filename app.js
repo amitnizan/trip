@@ -10,11 +10,14 @@ const pd = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m
 const fd = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const nice = s => s ? pd(s).toLocaleDateString('he-IL',{weekday:'short',day:'numeric',month:'short'}) : '';
 const money = (n,c) => Number(n).toLocaleString('he-IL',{maximumFractionDigits:c==='JPY'?0:2})+' '+({ILS:'₪',JPY:'¥',THB:'฿',USD:'$'}[c]||c);
+const DL = '2027-01-01';
+const dueBy = i => (!i.bookBy || i.bookBy > DL) ? DL : i.bookBy;
+const mapUrl = i => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(/[a-z]/i.test(i.addr||'') ? i.addr : [i.title, i.city].filter(Boolean).join(' '));
 const isTodo = i => /^⏳|לא הוזמן/.test(i.title||'') || /^⏳/.test(i.notes||'');
 
 let pw = localStorage.getItem('trip_pw') || '';
-let docs = {}, items = [], plans = {}, rates = {...DEF_RATES}, ranges = {...DEF_RANGE};
-let page = 'home', bookFilter = 'all', editId = null;
+let docs = {}, items = [], recs = [], plans = {}, rates = {...DEF_RATES}, ranges = {...DEF_RANGE};
+let page = 'home', bookFilter = 'all', recFilter = 'all', editId = null, recId = null;
 
 async function rpc(fn, args) {
   const r = await fetch(TRIP.url + '/rest/v1/rpc/' + fn, {
@@ -29,10 +32,11 @@ async function rpc(fn, args) {
 
 function absorb(all) {
   docs = all || {};
-  items = []; plans = {};
+  items = []; recs = []; plans = {};
   for (const [k, v] of Object.entries(docs)) {
     const [col, id] = k.split('/');
     if (col === 'items') items.push({id, ...v});
+    else if (col === 'recs') recs.push({id, ...v});
     else if (col === 'plans') plans[id] = v.text || '';
     else if (k === 'meta/rates') rates = {...DEF_RATES, ...v};
     else if (k === 'meta/ranges') ranges = {...DEF_RANGE, ...v};
@@ -61,7 +65,7 @@ $('logout').onclick = e => { e.preventDefault(); localStorage.removeItem('trip_p
 /* ---------- routing ---------- */
 function route() {
   page = (location.hash || '#home').slice(1).split('-')[0] || 'home';
-  if (!['home','japan','thailand','bookings','money'].includes(page)) page = 'home';
+  if (!['home','japan','thailand','bookings','tips','money'].includes(page)) page = 'home';
   render();
   const sub = location.hash.match(/^#\w+-(d\d{4}-\d\d-\d\d)$/);
   if (sub) setTimeout(() => document.getElementById(sub[1])?.scrollIntoView({behavior:'smooth'}), 50);
@@ -79,6 +83,7 @@ function render() {
   if (page === 'home') v.innerHTML = renderHome();
   else if (page === 'japan' || page === 'thailand') v.innerHTML = renderDays(country);
   else if (page === 'bookings') v.innerHTML = renderBook();
+  else if (page === 'tips') v.innerHTML = renderTips();
   else v.innerHTML = renderMoney();
 }
 
@@ -97,15 +102,15 @@ function renderHome() {
   const hotels = items.filter(i => i.type === 'hotel' && i.date && i.end).sort((a,b) => a.date.localeCompare(b.date));
   const today = fd(now);
   const upcoming = items.filter(i => i.date && i.date >= today && !isTodo(i) && i.type !== 'other').sort((a,b) => (a.date+(a.time||'')).localeCompare(b.date+(b.time||''))).slice(0, 4);
-  const todos = items.filter(isTodo).sort((a,b) => ((a.prio||'3')+(a.bookBy||a.date||'9')).localeCompare((b.prio||'3')+(b.bookBy||b.date||'9')));
-  const PR = {'1':['🔴 דחוף','p1'],'2':['🟠 בקרוב','p2'],'3':['🟢 לא דחוף','p3']};
+  const todos = items.filter(isTodo).sort((a,b) => ((a.prio||'3')+dueBy(a)).localeCompare((b.prio||'3')+dueBy(b)));
+  const PR = {'1':['דחוף','p1'],'2':['בקרוב','p2'],'3':['לא דחוף','p3']};
   const left = d => { const n = Math.ceil((pd(d)-pd(today))/864e5); return n < 0 ? 'עבר התאריך!' : n === 0 ? 'היום!' : 'עוד '+n+' ימים'; };
   const checks = items.filter(i => i.type === 'other' && /^[✅⚠📌]/.test(i.title));
   const nights = (a,b) => Math.round((pd(b)-pd(a))/864e5);
   return `
   <section class="hero">
-    <a class="half jp" href="#japan" style="color:#fff;text-decoration:none"><h2>יפן</h2><p>2–24 בינואר · טוקיו, האקונה, קיוטו, הירושימה, אוסקה</p></a>
-    <a class="half th" href="#thailand" style="color:#fff;text-decoration:none"><h2>תאילנד</h2><p>24 בינואר – 21 בפברואר · צ'אנג מאי, פוקט, פי פי, קראבי, סמוי, בנגקוק</p></a>
+    <a class="half jp" href="#japan" style="color:#fff;text-decoration:none"><small>01 · JAPAN</small><h2>יפן</h2><p>2–24 בינואר · טוקיו, האקונה, קיוטו, הירושימה, אוסקה</p></a>
+    <a class="half th" href="#thailand" style="color:#fff;text-decoration:none"><small>02 · THAILAND</small><h2>תאילנד</h2><p>24 בינואר – 21 בפברואר · צ'אנג מאי, פוקט, פי פי, קראבי, סמוי, בנגקוק</p></a>
   </section>
   ${ms > 0 ? `<div class="count"><div><b>${dd}</b><span>ימים</span></div><div><b>${hh}</b><span>שעות</span></div><div><b>51</b><span>ימי טיול</span></div><div><b>2</b><span>מדינות</span></div></div>` : ''}
   <div class="grid2">
@@ -115,7 +120,8 @@ function renderHome() {
     </div>
     <div>
       <h2 class="sec">⏳ עוד צריך להזמין</h2>
-      <div class="card">${todos.length ? [1,2,3].map(p => { const g = todos.filter(i => (i.prio||'3') == p); return g.length ? `<div class="prh ${PR[p][1]}">${PR[p][0]}</div>` + g.map(i => itemRow(i, [i.bookBy ? 'להזמין עד '+nice(i.bookBy)+' ('+left(i.bookBy)+')' : '', nice(i.date), i.city].filter(Boolean).join(' · '))).join('') : ''; }).join('') : '<p class="note">הכל מוזמן 🎉</p>'}</div>
+      <div class="dl">🎯 המטרה: <b>הכל מוזמן עד 1.1</b> – יום לפני הטיסה · נשארו ${todos.length} פריטים</div>
+      <div class="card">${todos.length ? [1,2,3].map(p => { const g = todos.filter(i => (i.prio||'3') == p); return g.length ? `<div class="prh ${PR[p][1]}">${PR[p][0]}</div>` + g.map(i => itemRow(i, ['להזמין עד '+nice(dueBy(i))+' ('+left(dueBy(i))+')', nice(i.date), i.city].filter(Boolean).join(' · '))).join('') : ''; }).join('') : '<p class="note">הכל מוזמן 🎉</p>'}</div>
       ${checks.length ? `<h2 class="sec">✅ לא לשכוח</h2><div class="card">${checks.map(i => itemRow(i, nice(i.date))).join('')}</div>` : ''}
       ${upcoming.length ? `<h2 class="sec">הבא בתור</h2><div class="card">${upcoming.map(i => itemRow(i, [nice(i.date), i.time].filter(Boolean).join(' · '))).join('')}</div>` : ''}
     </div>
@@ -148,6 +154,26 @@ function renderBook() {
   <div class="chips">${[['all','הכל'],['JP','🇯🇵 יפן'],['TH','🇹🇭 תאילנד']].map(([k,l]) => `<button data-f="${k}" class="${f===k?'on':''}">${l}</button>`).join('')}</div>
   ${Object.entries(TYPES).map(([k,[ic,lb]]) => { const l = its.filter(i => i.type === k); if (!l.length) return '';
     return `<h2 class="sec">${ic} ${lb}</h2>${l.map(i => itemRow(i, [nice(i.date)+(i.end?' – '+nice(i.end):''), i.time, i.city, i.conf && ('הזמנה '+i.conf)].filter(Boolean).join(' · '))).join('')}`; }).join('')}`;
+}
+
+const RCAT = {'אוכל':'🍜','אטרקציה':'★','טבע':'🌿','קניות':'🛍','לילה':'🌙','טיפ':'💡'};
+function renderTips() {
+  const f = recFilter;
+  const list = recs.filter(r => f === 'all' || r.country === f);
+  const key = r => (r.country === 'TH' ? '🇹🇭 ' : '🇯🇵 ') + (r.city || 'כללי');
+  const order = ['כללי','טוקיו','האקונה','קיוטו','הירושימה','אוסקה','נארה',"צ'אנג מאי",'פוקט','קו פיפי','קראבי','קו סמוי','בנגקוק'];
+  const rank = k => (k.startsWith('🇹🇭') ? 100 : 0) + ((order.indexOf(k.slice(5)) + 99) % 99);
+  const cities = [...new Set(list.map(key))].sort((a,b) => rank(a) - rank(b) || a.localeCompare(b));
+  return `<div class="row"><h2 class="sec">המלצות</h2><button class="btn" id="addRec">+ המלצה</button></div>
+  <div class="chips">${[['all','הכל'],['JP','🇯🇵 יפן'],['TH','🇹🇭 תאילנד']].map(([k,l]) => `<button data-rf="${k}" class="${f===k?'on':''}">${l}</button>`).join('')}</div>
+  ${cities.map(c => `<div class="city">${esc(c)}</div><div class="recs">${list.filter(r => key(r) === c).map(r => `<div class="rec" data-rid="${esc(r.id)}"><span class="tag">${RCAT[r.cat]||'•'} ${esc(r.cat||'')}</span><b>${esc(r.title)}</b><p>${esc(r.text||'')}</p>${r.by?`<span class="by">ממליצה: ${esc(r.by)}</span>`:''}</div>`).join('')}</div>`).join('') || '<p class="note">עוד אין המלצות</p>'}`;
+}
+function openRec(r) {
+  recId = r?.id || null; $('rTitle').textContent = r ? 'עריכת המלצה' : 'המלצה חדשה'; $('rDel').hidden = !r;
+  $('rDel').textContent = 'מחיקה'; delete $('rDel').dataset.sure;
+  const f = {country: recFilter === 'TH' ? 'TH' : 'JP', cat: 'אוכל', ...(r||{})};
+  ['country','city','cat','by','title','text','link'].forEach(k => $('r_'+k).value = f[k] ?? '');
+  $('rdlg').showModal();
 }
 
 function settle() {
@@ -194,20 +220,24 @@ function openForm(it) {
   const country = page === 'thailand' ? 'TH' : 'JP';
   const f = {type:'attraction', country, currency: country==='JP'?'JPY':'THB', split:'both', ...(it||{})};
   [['type','type'],['country','country'],['title','title'],['date','date'],['end','end'],['time','time'],['city','city'],['conf','conf'],['addr','addr'],['link','link'],['amount','amount'],['cur','currency'],['paid','paidBy'],['split','split'],['notes','notes'],['bookby','bookBy'],['prio','prio']].forEach(([i,k]) => $('f_'+i).value = f[k] ?? '');
+  $('f_info').value = (f.info || []).map(([k,v]) => k + ': ' + v).join('\n');
   $('f_file').value = '';
   $('f_cur_file').textContent = it?.fileName ? 'קובץ קיים: ' + it.fileName + ' (קובץ חדש יחליף אותו)' : '';
   $('dlg').showModal();
 }
 function showDet(it) {
   const [ic, lb] = TYPES[it.type] || TYPES.other;
-  const link = it.link && /^https:\/\//.test(it.link) ? `<p><a href="${esc(it.link)}" target="_blank" rel="noopener">פתיחת קישור ↗</a></p>` : '';
-  const file = it.fileId ? `<p><button class="btn ghost" id="dFile">📎 ${esc(it.fileName || 'פתיחת כרטיס')}</button></p>` : '';
+  const link = it.link && /^https:\/\//.test(it.link) ? `<a class="btn ghost" href="${esc(it.link)}" target="_blank" rel="noopener">קישור ↗</a>` : '';
+  const file = it.fileId ? `<button class="btn ghost" id="dFile">📎 ${esc(it.fileName || 'פתיחת כרטיס')}</button>` : '';
   $('detBody').innerHTML = `<h2 style="margin:0 0 6px">${ic} ${esc(it.title)}</h2>
   <p>${esc(nice(it.date))}${it.end?' – '+esc(nice(it.end)):''} ${esc(it.time||'')}</p>
-  ${it.city?`<p>📍 ${esc(it.city)}</p>`:''}${it.addr?`<p>${esc(it.addr)}</p>`:''}
-  ${it.conf?`<p>מספר הזמנה: <b>${esc(it.conf)}</b></p>`:''}${file}${link}
+  ${isTodo(it) ? `<p class="dl">⏳ עוד לא הוזמן · להזמין עד <b>${esc(nice(dueBy(it)))}</b></p>` : (it.type==='hotel'||it.type==='flight' ? '<p class="note">✅ מאושר</p>' : '')}
+  ${it.city?`<p>📍 ${esc(it.city)}</p>`:''}
+  ${it.conf?`<p>מספר הזמנה: <b>${esc(it.conf)}</b></p>`:''}
+  ${it.info?.length ? `<dl class="info">${it.info.map(([k,v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : (it.addr?`<p>${esc(it.addr)}</p>`:'')}
+  <div class="btns">${file}${link}${(it.addr || it.type==='hotel' || it.type==='attraction' || it.type==='food') ? `<a class="btn ghost" href="${esc(mapUrl(it))}" target="_blank" rel="noopener">📍 במפה</a>` : ''}</div>
   ${+it.amount?`<p>💰 ${esc(money(it.amount,it.currency||'ILS'))} · ${esc(it.paidBy==='agency'?'כל אחת לעצמה':it.paidBy?'שילמה: '+it.paidBy:'עוד לא שולם')}</p>`:''}
-  ${it.notes?`<p style="white-space:pre-wrap">${esc(it.notes)}</p>`:''}
+  ${it.notes?(it.info?.length?`<details><summary class="note">הערות נוספות</summary><p style="white-space:pre-wrap">${esc(it.notes)}</p></details>`:`<p style="white-space:pre-wrap">${esc(it.notes)}</p>`):''}
   <div class="row"><button class="btn" id="dEdit">עריכה</button><button class="btn ghost" id="dClose">סגירה</button></div>`;
   $('det').showModal();
   $('dEdit').onclick = () => { $('det').close(); openForm(it); };
@@ -220,6 +250,9 @@ $('add').onclick = () => openForm(null);
 $('fClose').onclick = () => $('dlg').close();
 $('view').addEventListener('click', e => {
   const fb = e.target.closest('[data-f]'); if (fb) { bookFilter = fb.dataset.f; render(); return; }
+  const rf = e.target.closest('[data-rf]'); if (rf) { recFilter = rf.dataset.rf; render(); return; }
+  if (e.target.closest('#addRec')) { openRec(null); return; }
+  const rc = e.target.closest('[data-rid]'); if (rc) { const r = recs.find(x => x.id === rc.dataset.rid); if (r) openRec(r); return; }
   const r = e.target.closest('[data-id]'); if (r) { const it = items.find(i => i.id === r.dataset.id); if (it) showDet(it); }
 });
 const timers = {};
@@ -233,7 +266,7 @@ $('frm').addEventListener('submit', async e => {
   e.preventDefault();
   const g = i => $('f_'+i).value.trim();
   const old = items.find(i => i.id === editId) || {};
-  const it = {type:g('type'), country:g('country'), title:g('title'), date:g('date'), end:g('end'), time:g('time'), city:g('city'), conf:g('conf'), addr:g('addr'), link:g('link'), amount:g('amount'), currency:g('cur'), paidBy:g('paid'), split:g('split'), notes:g('notes'), bookBy:g('bookby'), prio:g('prio'), fileId:old.fileId||'', fileName:old.fileName||''};
+  const it = {type:g('type'), country:g('country'), title:g('title'), date:g('date'), end:g('end'), time:g('time'), city:g('city'), conf:g('conf'), addr:g('addr'), link:g('link'), amount:g('amount'), currency:g('cur'), paidBy:g('paid'), split:g('split'), notes:g('notes'), bookBy:g('bookby'), prio:g('prio'), info:g('info').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = l.indexOf(':'); return m > 0 ? [l.slice(0,m).trim(), l.slice(m+1).trim()] : ['', l]; }), fileId:old.fileId||'', fileName:old.fileName||''};
   const file = $('f_file').files[0];
   try {
     if (file) {
@@ -252,6 +285,20 @@ $('fDel').onclick = async () => {
   if (!$('fDel').dataset.sure) { $('fDel').dataset.sure = 1; $('fDel').textContent = 'בטוחה? לחצי שוב'; return; }
   await rpc('trip_del', {p: pw, k: 'items/'+editId}); delete docs['items/'+editId]; absorb(docs);
   $('dlg').close(); render();
+};
+
+$('rClose').onclick = () => $('rdlg').close();
+$('rfrm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const r = {}; ['country','city','cat','by','title','text','link'].forEach(k => r[k] = $('r_'+k).value.trim());
+  const id = recId || ('r' + Date.now().toString(36) + Math.random().toString(36).slice(2,6));
+  try { await save('recs/'+id, r); $('rdlg').close(); $('status').textContent = 'נשמר ✓'; render(); }
+  catch (err) { $('status').textContent = 'שגיאה: ' + (err.message || err); }
+});
+$('rDel').onclick = async () => {
+  if (!$('rDel').dataset.sure) { $('rDel').dataset.sure = 1; $('rDel').textContent = 'בטוחה? לחצי שוב'; return; }
+  await rpc('trip_del', {p: pw, k: 'recs/'+recId}); delete docs['recs/'+recId]; absorb(docs);
+  $('rdlg').close(); render();
 };
 
 /* ---------- start ---------- */
