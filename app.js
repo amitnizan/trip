@@ -312,7 +312,7 @@ function renderMoney() {
   <details><summary>שערים (לשקל)</summary><div class="g2" style="margin-top:8px">${['JPY','THB','USD'].map(c => `<label>${c}<input class="rate" data-c="${c}" type="number" step="any" value="${rates[c]}"></label>`).join('')}</div></details></div>
   <h2 class="sec">כל ההוצאות</h2>
   <table><thead><tr><th>מה</th><th>סכום</th><th>מי שילמה</th></tr></thead><tbody>
-  ${exp.map(i => `<tr data-id="${esc(i.id)}"><td>${esc(i.title)}<br><span class="note">${esc(nice(i.date))}${i.split&&i.split!=='both'?' · רק '+esc(i.split):''}</span></td><td>${esc(money(i.amount,i.currency||'ILS'))}</td><td>${i.paidBy==='agency'?'כל אחת לעצמה':i.paidBy?`<span class="who">${esc(i.paidBy)}</span>`:'<span class="note">עוד לא שולם</span>'}</td></tr>`).join('') || '<tr><td colspan="3" class="note">עוד אין הוצאות</td></tr>'}
+  ${exp.map(i => `<tr data-id="${esc(i.id)}"><td>${esc(i.title)}<br><span class="note">${esc(nice(i.date))}${i.split&&i.split!=='both'?(String(i.title).startsWith('💸')?' · העברה ל'+esc(i.split):' · רק '+esc(i.split)):''}</span></td><td>${esc(money(i.amount,i.currency||'ILS'))}</td><td>${i.paidBy==='agency'?'כל אחת לעצמה':i.paidBy?`<span class="who">${esc(i.paidBy)}</span>`:'<span class="note">עוד לא שולם</span>'}</td></tr>`).join('') || '<tr><td colspan="3" class="note">עוד אין הוצאות</td></tr>'}
   </tbody></table>
   <p class="note">"כל אחת לעצמה" ו"עוד לא שולם" לא נכנסים לחשבון.</p>`;
 }
