@@ -296,19 +296,23 @@ function mapCsv() {
   return rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 
+const isTransfer = i => String(i.title||'').startsWith('💸') && PEOPLE.includes(i.split);
 function settle() {
-  const paid = {}, owe = {}; PEOPLE.forEach(p => { paid[p] = 0; owe[p] = 0; });
-  items.forEach(i => { const a = +i.amount; if (!a || !PEOPLE.includes(i.paidBy)) return; const ils = a*(rates[i.currency]||1); paid[i.paidBy] += ils;
+  const paid = {}, owe = {}, sent = {}, got = {}; PEOPLE.forEach(p => { paid[p] = 0; owe[p] = 0; sent[p] = 0; got[p] = 0; });
+  items.forEach(i => { const a = +i.amount; if (!a || !PEOPLE.includes(i.paidBy)) return; const ils = a*(rates[i.currency]||1);
+    if (isTransfer(i)) { sent[i.paidBy] += ils; got[i.split] += ils; return; }
+    paid[i.paidBy] += ils;
     if (!i.split || i.split === 'both') PEOPLE.forEach(p => owe[p] += ils/2); else owe[i.split] += ils; });
-  return {paid, owe, net: paid[PEOPLE[0]] - owe[PEOPLE[0]]};
+  const A = PEOPLE[0];
+  return {paid, owe, sent, got, net: paid[A] + sent[A] - got[A] - owe[A]};
 }
 function renderMoney() {
-  const {paid, owe, net} = settle(), [A,B] = PEOPLE;
+  const {paid, owe, sent, got, net} = settle(), [A,B] = PEOPLE;
   const line = Math.abs(net) < 1 ? 'אתן מאוזנות 🎉' : (net > 0 ? `${B} חייבת ל${A}` : `${A} חייבת ל${B}`);
   const exp = items.filter(i => +i.amount).sort((a,b) => (a.date||'').localeCompare(b.date||''));
   return `<h2 class="sec">כסף וחשבון</h2>
   <div class="card"><div>${esc(line)}</div><div class="big">${Math.abs(net)<1?'':money(Math.abs(net),'ILS')}</div>
-  <p class="note">${PEOPLE.map(p => `${p} שילמה ${money(paid[p],'ILS')}, החלק שלה ${money(owe[p],'ILS')}`).join(' · ')}</p>
+  <p class="note">${PEOPLE.map(p => `${p} שילמה על הוצאות ${money(paid[p],'ILS')}, החלק שלה ${money(owe[p],'ILS')}${sent[p]?` · העבירה ל${PEOPLE.find(q=>q!==p)} ${money(sent[p],'ILS')}`:''}`).join('<br>')}</p>
   <details><summary>שערים (לשקל)</summary><div class="g2" style="margin-top:8px">${['JPY','THB','USD'].map(c => `<label>${c}<input class="rate" data-c="${c}" type="number" step="any" value="${rates[c]}"></label>`).join('')}</div></details></div>
   <h2 class="sec">כל ההוצאות</h2>
   <table><thead><tr><th>מה</th><th>סכום</th><th>מי שילמה</th></tr></thead><tbody>
