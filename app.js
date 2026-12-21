@@ -626,7 +626,7 @@ document.querySelectorAll('.addbtn').forEach(b => b.onclick = () => $('adlg').sh
 $('more').onclick = () => $('mdlg').showModal();
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if ((e.target === d && !d.querySelector('form') && (d.id !== 'wdlg' || me())) || e.target.closest('[data-x]')) d.close(); }));
 $('mdlg').addEventListener('click', e => { if (e.target.closest('a')) $('mdlg').close(); });
-$('adlg').addEventListener('click', e => { const a = e.target.closest('[data-add]')?.dataset.add; if (!a) return; $('adlg').close(); ({up: () => openUpload(), exp: () => openExp('e'), rec: () => openRec(null), man: () => openForm(null)})[a](); });
+$('adlg').addEventListener('click', e => { const a = e.target.closest('[data-add]')?.dataset.add; if (!a) return; $('adlg').close(); ({up: () => openUpload(), exp: () => openExp('e'), rec: () => openRec(null), man: () => openForm(null), paste: openPaste})[a](); });
 $('wdlg').addEventListener('click', e => { const w = e.target.closest('[data-me]')?.dataset.me; if (!w) return; localStorage.setItem('trip_me', w); $('wdlg').close(); $('whoami').textContent = w; toast('היי ' + w + ' 👋'); });
 document.querySelectorAll('.swme').forEach(b => b.onclick = e => { e.preventDefault(); $('mdlg').close(); $('wdlg').showModal(); });
 $('wdlg').addEventListener('cancel', e => { if (!me()) e.preventDefault(); });
@@ -742,6 +742,55 @@ $('rDel').onclick = async () => {
   if (!$('rDel').dataset.sure) { $('rDel').dataset.sure = 1; $('rDel').textContent = 'למחוק? לחצו שוב'; return; }
   try { await del('recs/'+recId); $('rdlg').close(); render(); toast('נמחק'); } catch { toast('לא נמחק – אין חיבור', 1); }
 };
+
+/* ---------- paste a plan for many days at once ---------- */
+/* a line that is only a date ("25.1", "יום ב׳ 25.1:") opens a day; everything until the next date belongs to it */
+function parsePlan(txt) {
+  const out = new Map(), lost = []; let cur = null;
+  for (const raw of String(txt).split(/\r?\n/)) {
+    const l = raw.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trimEnd();
+    const m = l.match(/^[\s*#•-]*(?:(?:יום|שבת)[^\d]*)?(\d{1,2})[./](\d{1,2})(?:[./]\d{2,4})?[\s*:]*$/);
+    if (!m) { if (cur) cur.push(l); continue; }
+    let key = null;
+    for (const c of ['TH','JP']) for (const y of new Set(ranges[c].map(d => d.slice(0,4)))) {
+      const d = y + '-' + m[2].padStart(2,'0') + '-' + m[1].padStart(2,'0');
+      if (!key && d >= ranges[c][0] && d <= ranges[c][1] && fd(pd(d)) === d) key = pk(c, d);
+    }
+    if (!key) { lost.push(m[1] + '.' + m[2]); cur = null; continue; }
+    if (!out.has(key)) out.set(key, []); cur = out.get(key);
+  }
+  const all = [...out].map(([k, l]) => [k, l.join('\n').trim()]).filter(([, t]) => t);
+  return {add: all.filter(([k]) => !planText(k).trim()), keep: all.filter(([k]) => planText(k).trim()), lost};
+}
+const keyDay = k => sd(k.slice(-10));
+function pasteInfo() {
+  const {add, keep, lost} = parsePlan($('p_text').value), n = add.length;
+  $('pSend').disabled = !n;
+  $('p_msg').textContent = !$('p_text').value.trim() ? '' : !n && !keep.length && !lost.length ? 'לא מצאתי תאריכים. כל יום צריך להתחיל בשורה עם התאריך, למשל 25.1' : [
+    n ? (n === 1 ? 'יום אחד יתמלא: ' : n + ' ימים יתמלאו: ') + keyDay(add[0][0]) + (n > 1 ? ' עד ' + keyDay(add[n-1][0]) : '') : 'אין ימים ריקים למלא',
+    keep.length && 'כבר כתוב בהם ולא ישתנו: ' + keep.map(([k]) => keyDay(k)).join(', '),
+    lost.length && 'לא בתאריכי הטיול: ' + lost.join(', ')].filter(Boolean).join('. ');
+}
+function openPaste() { $('pfrm').reset(); pasteInfo(); $('pdlg').showModal(); }
+$('p_text').addEventListener('input', pasteInfo);
+onSubmit('pfrm', async () => {
+  let n = 0, total = 0;
+  try {
+    await load();                                  // the newest copy first, so nothing written on the other phone is covered
+    const {add} = parsePlan($('p_text').value); total = add.length;
+    for (const [k, text] of add) {
+      if (planText(k).trim()) continue;
+      $('p_msg').textContent = `מכניס יום ${n + 1} מתוך ${total}…`;
+      await save('plans/' + k, {text}); n++;
+    }
+    $('pdlg').close();
+    if (add.length) { const h = add[0][0].slice(-10) >= ranges.TH[0] ? '#thailand' : '#japan'; if (location.hash === h) render(); else location.hash = h; }
+    toast(n === 1 ? 'יום אחד התמלא ✓' : n + ' ימים התמלאו ✓');
+  } catch (e) {
+    if (e.message === 'bad password') return wrongPw();
+    render(); $('p_msg').textContent = (e.offline ? 'אין חיבור' : 'תקלה בשרת') + (n ? `. נכנסו ${n} מתוך ${total}` : '') + '. אפשר ללחוץ שוב, וימים שכבר נכנסו לא ייכתבו פעמיים';
+  }
+});
 
 /* ---------- start ---------- */
 if (pw) { const c = readCache(); if (c?.docs) { absorb(c.docs); showApp(); } tryLogin(pw); } else showLogin();
