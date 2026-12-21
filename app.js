@@ -186,17 +186,36 @@ function route() {
 }
 addEventListener('hashchange', route);
 document.addEventListener('click', e => { const a = e.target.closest('#nav a,#tabs a,.logo'); if (a && a.getAttribute('href') === (location.hash || '#home')) { e.preventDefault(); scrollTo({top: 0, behavior: smooth()}); } });
-/* day pages: the strip on top follows the day being read */
-let spyOn = 0;
+/* day pages: the strip on top follows the day being read. The strip and the coloured mark slide there, they do not jump */
+let spyOn = 0, gl = null;
 function spy() {
   spyOn = 0; const dn = $('daynav'); if (!dn) return;
   const line = dn.getBoundingClientRect().bottom + 40; let cur = null;
   for (const s of document.querySelectorAll('.day')) { if (s.getBoundingClientRect().top <= line) cur = s; else break; }
   const a = dn.querySelector(cur ? `a[href$="${cur.id}"]` : 'a'), old = dn.querySelector('.cur');
-  if (a === old) return;
-  old?.classList.remove('cur'); a?.classList.add('cur');
-  if (a) dn.scrollLeft += a.getBoundingClientRect().left - dn.getBoundingClientRect().left - (dn.clientWidth - a.clientWidth) / 2;
+  if (!a || a === old) return;
+  old?.classList.remove('cur'); a.classList.add('cur');
+  const max = dn.scrollWidth - dn.clientWidth, box = dn.getBoundingClientRect(), r = a.getBoundingClientRect();
+  const to = {s: Math.max(-max, Math.min(0, dn.scrollLeft + r.left + r.width/2 - box.left - box.width/2)), x: a.offsetLeft, w: a.offsetWidth};   // right-to-left page: scrollLeft goes from 0 down
+  if (gl?.dn !== dn || smooth() === 'auto') { cancelAnimationFrame(gl?.raf); gl = {dn, to, at: {...to}, free: false}; glideDraw(); return; }
+  gl.to = to; if (!gl.raf) { gl.at.s = dn.scrollLeft; gl.free = false; gl.t = performance.now(); gl.raf = requestAnimationFrame(glide); }
 }
+function glideDraw() {
+  const {dn, at, free} = gl, p = dn.querySelector('.pill');
+  if (!free) dn.scrollLeft = at.s;
+  p.style.width = at.w + 'px'; p.style.transform = `translateX(${at.x}px)`;
+  /* the date under the mark is the white one, also on the way */
+  let lit = null, best = 1e9; for (const l of dn.querySelectorAll('a')) { const d = Math.abs(l.offsetLeft - at.x); if (d < best) { best = d; lit = l; } }
+  if (!lit.classList.contains('lit')) { dn.querySelector('.lit')?.classList.remove('lit'); lit.classList.add('lit'); }
+}
+function glide(t) {
+  if (!gl.dn.isConnected) { gl.raf = 0; return; }
+  const k = 1 - Math.exp(-Math.min(50, Math.max(0, t - gl.t)) / 130); gl.t = t; let far = false;
+  for (const n of ['s','x','w']) { const d = gl.to[n] - gl.at[n]; if (Math.abs(d) < .5) gl.at[n] = gl.to[n]; else { gl.at[n] += d * k; far = true; } }
+  glideDraw(); gl.raf = far ? requestAnimationFrame(glide) : 0;
+}
+/* a finger on the strip wins over the animation */
+for (const ev of ['touchstart','wheel']) document.addEventListener(ev, e => { if (gl?.raf && e.target.closest?.('#daynav')) gl.free = true; }, {passive: true});
 addEventListener('scroll', () => { spyOn ||= requestAnimationFrame(spy); }, {passive: true});
 
 /* ---------- render ---------- */
@@ -351,7 +370,7 @@ function renderDays(c) {
   const stayOn = d => its.find(i => i.type === 'hotel' && i.date && i.end && d >= i.date && d < i.end);
   const cities = [...new Set(its.filter(i => i.type === 'hotel' && i.date).sort((a,b) => a.date.localeCompare(b.date)).map(h => (h.city||'').replace(/\s*\(.*/,'')).filter(Boolean))];
   return `<section class="scene banner ${c}"><h1>${name}</h1><p>${rng(...ranges[c])} · ${ds.length} ימים</p><p class="nt">${esc(cities.join(', '))}</p></section>
-  <div class="daynav" id="daynav">${ds.map((d,n) => `<a href="#${slug}-d${d}" class="${d===today?'on':''}"${d===today?'':''}>${sd(d)}<small>${esc(pd(d).toLocaleDateString('he-IL',{weekday:'short'}).replace('יום ',''))}</small></a>`).join('')}</div>
+  <div class="daynav" id="daynav"><i class="pill" aria-hidden="true"></i>${ds.map((d,n) => `<a href="#${slug}-d${d}" class="${d===today?'on':''}"${d===today?'':''}><b>${sd(d)}</b><small>${esc(pd(d).toLocaleDateString('he-IL',{weekday:'short'}).replace('יום ',''))}</small></a>`).join('')}</div>
   ${ds.map((d,n) => {
     const stay = stayOn(d);
     const edge = d === ds[0] || d === ds[ds.length-1];

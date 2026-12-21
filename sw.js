@@ -1,7 +1,7 @@
 /* Keeps the site itself on the phone so it opens without internet.
    Prefers the network, so updates show at once; if the network is dead or very slow (airport wifi), uses the saved copy.
    Changed the version in index.html (?v=)? Change V here to the same number. */
-const V = '11', C = 'trip-app-' + V;
+const V = '12', C = 'trip-app-' + V;
 const SHELL = ['./', `style.css?v=${V}`, `config.js?v=${V}`, `info.js?v=${V}`, `app.js?v=${V}`, 'manifest.json', 'icon.svg', 'icon-180.png',
   'fonts/heebo-hebrew-wght-normal.woff2', 'fonts/heebo-latin-wght-normal.woff2', 'img/japan.svg', 'img/thailand.svg'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(SHELL.map(u => new Request(u, {cache: 'reload'}))))); });
