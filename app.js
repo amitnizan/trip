@@ -22,7 +22,7 @@ const okUrl = u => /^https:\/\//.test(u || '');
 const isTodo = i => /^⏳|לא הוזמן/.test(i.title||'') || /^⏳/.test(i.notes||'');
 
 let pw = localStorage.getItem('trip_pw') || '';
-let docs = {}, items = [], recs = [], gyms = [], files = {}, plans = {}, rates = {...DEF_RATES}, ranges = {...DEF_RANGE};
+let docs = {}, items = [], recs = [], gyms = [], inbox = [], files = {}, plans = {}, rates = {...DEF_RATES}, ranges = {...DEF_RANGE};
 let page = 'home', bookFilter = 'all', recFilter = 'all', infoC = 'JP', infoTab = 'info', editId = null, recId = null;
 
 async function rpc(fn, args) {
@@ -38,12 +38,13 @@ async function rpc(fn, args) {
 
 function absorb(all) {
   docs = all || {};
-  items = []; recs = []; gyms = []; plans = {};
+  items = []; recs = []; gyms = []; inbox = []; plans = {};
   for (const [k, v] of Object.entries(docs)) {
     const [col, id] = k.split('/');
     if (col === 'items') items.push({id, ...v});
     else if (col === 'recs') recs.push({id, ...v});
     else if (col === 'gyms') gyms.push({id, ...v});
+    else if (col === 'inbox') inbox.push({id, ...v});
     else if (k === 'meta/files') files = v || {};
     else if (col === 'plans') plans[id] = v.text || '';
     else if (k === 'meta/rates') rates = {...DEF_RATES, ...v};
@@ -130,6 +131,7 @@ function renderHome() {
       <div class="route">${hotels.map(h => `<div class="stop ${esc(h.country)}${isTodo(h)?' missing':''}" data-id="${esc(h.id)}"><span class="d">${esc(nice(h.date).replace(/^\S+ /,''))}–${esc(nice(h.end).replace(/^\S+ /,''))}</span><span><span class="c">${esc(h.city||'')}</span><br><small class="note">${esc(h.title)}</small></span><span class="n">${nights(h.date,h.end)} לילות</span></div>`).join('')}</div>
     </div>
     <div>
+      ${inboxHtml(true)}
       <h2 class="sec">⏳ עוד צריך להזמין</h2>
       <div class="dl">🎯 <b>הזמנות גדולות</b> (מלונות, טיסות, פארקים, מסעדות מבוקשות) – עד 1.1 · <b>קטנות</b> – לכל המאוחר 3 ימים לפני התאריך<br>נשארו ${todos.length} פריטים · ${big} גדולים</div>
       <div class="card">${todos.length ? [1,2,3].map(p => { const g = todos.filter(i => (i.prio||'3') == p); return g.length ? `<div class="prh ${PR[p][1]}">${PR[p][0]}</div>` + g.map(i => itemRow(i, [(isBig(i)?'גדול · ':'')+'להזמין עד '+nice(dueBy(i))+' ('+left(dueBy(i))+')', nice(i.date), i.city].filter(Boolean).join(' · '), go(i))).join('') : ''; }).join('') : '<p class="note">הכל מוזמן 🎉</p>'}</div>
@@ -150,6 +152,25 @@ function tick() {
   t.querySelectorAll('.tnum b').forEach((b, n) => b.textContent = n ? String(v[n]).padStart(2,'0') : v[n]);
 }
 setInterval(tick, 1000);
+
+function inboxHtml(compact) {
+  const ago = t => { const h = Math.round((Date.now() - new Date(t)) / 36e5); return h < 1 ? 'הרגע' : h < 24 ? 'לפני ' + h + ' שעות' : 'לפני ' + Math.round(h/24) + ' ימים'; };
+  const list = inbox.slice().sort((a,b) => (b.created||'').localeCompare(a.created||''));
+  const waiting = list.filter(x => x.status !== 'done'), done = list.filter(x => x.status === 'done' && Date.now() - new Date(x.doneAt||x.created) < 7*864e5);
+  const row = x => `<div class="ib ${x.status==='done'?'ok':''}">
+    <b>${x.status==='done' ? '✅ ' + esc(x.result || 'עודכן') : '⏳ ' + esc(x.note || (x.files||[]).map(f => f.name).join(', ') || 'הזמנה חדשה')}</b>
+    <small>${esc(x.by||'')} · ${ago(x.created)}${x.status==='done'?'':' · Claude יעבור על זה ויכניס את כל הפרטים'}</small>
+    ${x.missing?.length ? `<div class="miss">⚠ חסר לי: ${x.missing.map(esc).join(' · ')}</div>` : ''}
+    ${x.itemId && items.find(i => i.id === x.itemId) ? `<button class="btn ghost sm" data-id="${esc(x.itemId)}">לפרטים</button>` : ''}</div>`;
+  if (compact && !waiting.length && !done.some(x => x.missing?.length)) return `<button class="btn up" data-up="1">📤 הזמנו משהו? העלאת קובץ הזמנה</button>`;
+  return `<div class="card inbox"><div class="row"><h3 style="margin:0">📥 הזמנות חדשות</h3><button class="btn up" data-up="1">📤 העלאת הזמנה</button></div>
+    <p class="note" style="margin:6px 0 0">מעלים את קובץ ההזמנה והכרטיסים (PDF או צילום מסך) – Claude ממלא לבד את כל הפרטים והתנאים, ואומר אם משהו חסר.</p>
+    ${waiting.map(row).join('')}${(compact ? done.filter(x => x.missing?.length) : done).map(row).join('')}</div>`;
+}
+function openUpload() {
+  $('ufrm').reset(); $('u_by').value = localStorage.getItem('trip_me') || 'עמית'; $('u_msg').textContent = '';
+  $('udlg').showModal();
+}
 
 function renderDays(c) {
   const its = items.filter(i => i.country === c), today = fd(new Date()), ds = days(c);
@@ -173,7 +194,7 @@ function renderDays(c) {
 function renderBook() {
   const f = bookFilter;
   const its = items.filter(i => f === 'all' || i.country === f).sort((a,b) => (a.date||'9').localeCompare(b.date||'9'));
-  return `<h2 class="sec">כל הכרטיסים וההזמנות</h2>
+  return `${inboxHtml()}<h2 class="sec">כל הכרטיסים וההזמנות</h2>
   <div class="chips">${[['all','הכל'],['JP','🇯🇵 יפן'],['TH','🇹🇭 תאילנד']].map(([k,l]) => `<button data-f="${k}" class="${f===k?'on':''}">${l}</button>`).join('')}</div>
   ${Object.entries(TYPES).map(([k,[ic,lb]]) => { const l = its.filter(i => i.type === k); if (!l.length) return '';
     return `<h2 class="sec">${ic} ${lb}</h2>${l.map(i => itemRow(i, [nice(i.date)+(i.end?' – '+nice(i.end):''), i.time, i.city, i.conf && ('הזמנה '+i.conf)].filter(Boolean).join(' · '))).join('')}`; }).join('')}`;
@@ -302,10 +323,11 @@ function openForm(it) {
 function showDet(it) {
   const [ic, lb] = TYPES[it.type] || TYPES.other;
   const link = okUrl(it.link) ? `<a class="btn${isTodo(it)?'':' ghost'}" href="${esc(it.link)}" target="_blank" rel="noopener">${isTodo(it)?'🔗 לאתר ההזמנה':'קישור ↗'}</a>` : '';
-  const file = it.fileId ? `<button class="btn ghost" id="dFile">📎 ${esc(it.fileName || 'פתיחת כרטיס')}</button>` : '';
+  const file = (it.fileId ? `<button class="btn ghost" id="dFile">📎 ${esc(it.fileName || 'פתיחת כרטיס')}</button>` : '') + (it.files||[]).map(f => `<button class="btn ghost" data-file="${esc(f.fid)}" data-fname="${esc(f.name)}">📎 ${esc(f.label || f.name)}</button>`).join('');
   $('detBody').innerHTML = `<h2 style="margin:0 0 6px">${ic} ${esc(it.title)}</h2>
   <p>${esc(nice(it.date))}${it.end?' – '+esc(nice(it.end)):''} ${esc(it.time||'')}</p>
   ${isTodo(it) ? `<p class="dl">⏳ עוד לא הוזמן · להזמין עד <b>${esc(nice(dueBy(it)))}</b> · ${isBig(it)?'הזמנה גדולה (עד 1.1)':'הזמנה קטנה (עד 3 ימים לפני)'}</p>` : (it.type==='hotel'||it.type==='flight' ? '<p class="note">✅ מאושר</p>' : '')}
+  ${it.missing?.length ? `<div class="miss">⚠ חסר לי: ${it.missing.map(esc).join(' · ')}<br><small>אפשר לשלוח את מה שחסר דרך "📤 העלאת הזמנה".</small></div>` : ''}
   ${it.city?`<p>📍 ${esc(it.city)}</p>`:''}
   ${it.conf?`<p>מספר הזמנה: <b>${esc(it.conf)}</b></p>`:''}
   ${it.info?.length ? `<dl class="info">${it.info.map(([k,v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : (it.addr?`<p>${esc(it.addr)}</p>`:'')}
@@ -317,6 +339,7 @@ function showDet(it) {
   $('dEdit').onclick = () => { $('det').close(); openForm(it); };
   $('dClose').onclick = () => $('det').close();
   if (it.fileId) $('dFile').onclick = () => openFile(it.fileId, it.fileName);
+  $('detBody').querySelectorAll('[data-file]').forEach(b => b.onclick = () => openFile(b.dataset.file, b.dataset.fname));
 }
 
 /* ---------- events ---------- */
@@ -324,6 +347,7 @@ $('add').onclick = () => openForm(null);
 $('fClose').onclick = () => $('dlg').close();
 $('view').addEventListener('click', e => {
   if (e.target.closest('a.go')) return;
+  if (e.target.closest('[data-up]')) { openUpload(); return; }
   const fb = e.target.closest('[data-f]'); if (fb) { bookFilter = fb.dataset.f; render(); return; }
   const ic = e.target.closest('[data-ic]'); if (ic) { infoC = ic.dataset.ic; render(); return; }
   const itb = e.target.closest('[data-it]'); if (itb) { infoTab = itb.dataset.it; render(); return; }
@@ -365,6 +389,28 @@ $('fDel').onclick = async () => {
   await rpc('trip_del', {p: pw, k: 'items/'+editId}); delete docs['items/'+editId]; absorb(docs);
   $('dlg').close(); render();
 };
+
+$('uClose').onclick = () => $('udlg').close();
+$('ufrm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const fl = [...$('u_files').files];
+  if (!fl.length) { $('u_msg').textContent = 'צריך לבחור לפחות קובץ אחד'; return; }
+  if (fl.some(f => f.size > 8e6)) { $('u_msg').textContent = 'אחד הקבצים גדול מ-8MB'; return; }
+  const btn = $('uSend'); btn.disabled = true;
+  try {
+    const id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2,5), up = [];
+    for (const [n, f] of fl.entries()) {
+      $('u_msg').textContent = `מעלה ${n+1} מתוך ${fl.length}…`;
+      const fid = id + '-' + n;
+      await rpc('file_put', {p: pw, fid, fname: f.name, ftype: f.type || 'application/octet-stream', data: await toB64(f)});
+      up.push({fid, name: f.name, type: f.type});
+    }
+    localStorage.setItem('trip_me', $('u_by').value);
+    await save('inbox/' + id, {created: new Date().toISOString(), by: $('u_by').value, paidBy: $('u_paid').value, note: $('u_note').value.trim(), files: up, status: 'new'});
+    $('udlg').close(); $('status').textContent = 'הועלה ✓ – Claude יכניס את הפרטים'; render();
+  } catch (err) { $('u_msg').textContent = 'שגיאה: ' + (err.message || err); }
+  btn.disabled = false;
+});
 
 $('rClose').onclick = () => $('rdlg').close();
 $('rfrm').addEventListener('submit', async e => {

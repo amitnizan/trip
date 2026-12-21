@@ -184,3 +184,14 @@ input,select,textarea{font:16px Heebo,sans-serif;padding:10px 12px;border:1px so
 .gopt .tag{font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc);margin-inline-end:8px}
 .gopt .info{margin:8px 0}
 .mapcard ol{padding-inline-start:20px}.mapcard li{margin:6px 0}
+
+/* upload inbox */
+.btn.up{background:var(--grad);color:#fff}
+.btn.sm{min-height:34px;padding:6px 12px;font-size:13px;margin-top:6px}
+.home-up,.grid2 .btn.up{width:100%;justify-content:center;margin-top:30px}
+.inbox{margin-top:22px}
+.ib{border-top:1px solid var(--line);padding:10px 0 4px;margin-top:10px}
+.ib b{display:block;font-weight:600}
+.ib small{color:var(--mute)}
+.miss{background:color-mix(in srgb,#f59e0b 16%,transparent);border-radius:12px;padding:9px 12px;margin:8px 0;font-size:14px}
+.miss small{color:var(--mute)}

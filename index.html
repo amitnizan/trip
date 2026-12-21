@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='15' y='15' width='70' height='70' rx='22' fill='%236366f1'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 
@@ -83,10 +83,21 @@
 <div class="row"><button class="btn" type="submit">שמירה</button><button type="button" class="btn ghost" id="rDel">מחיקה</button></div>
 </form></dialog>
 
+<dialog id="udlg"><form id="ufrm">
+<div class="row"><b>📤 העלאת הזמנה</b><button type="button" class="btn ghost" id="uClose">סגירה</button></div>
+<p class="note" style="margin:0">מעלים את מייל האישור ואת הכרטיסים – PDF או צילומי מסך, כמה קבצים ביחד. Claude ממלא לבד את כל הפרטים: תאריך, שעות, מחיר, מושבים, תנאי ביטול ושינוי – ואומר אם משהו חסר.</p>
+<label>קבצים<input type="file" id="u_files" accept="image/*,application/pdf" multiple required></label>
+<label>מה זה? (לא חובה)<input id="u_note" placeholder="למשל: כרטיסים לטימלאב"></label>
+<div class="g2"><label>מי מעלה<select id="u_by"><option>עמית</option><option>לינוי</option></select></label>
+<label>מי שילמה<select id="u_paid"><option value="">לפי הקובץ / לא יודעת</option><option>עמית</option><option>לינוי</option><option value="agency">כל אחת לעצמה</option></select></label></div>
+<p id="u_msg" class="note"></p>
+<div class="row"><button class="btn" type="submit" id="uSend">העלאה</button></div>
+</form></dialog>
+
 <dialog id="det"><div class="det" id="detBody"></div></dialog>
 
-<script src="config.js?v=4"></script>
-<script src="info.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="config.js?v=5"></script>
+<script src="info.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
