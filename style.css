@@ -37,7 +37,7 @@ a{color:var(--acc)}
 .logo{color:var(--ink);text-decoration:none;font-weight:800;font-size:19px;display:flex;align-items:center;gap:10px;letter-spacing:-.01em}
 .logo .dot{width:26px;height:26px;border-radius:9px;background:var(--grad)}
 nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;background:var(--soft);padding:4px;border-radius:14px}
-nav a{color:var(--mute);text-decoration:none;padding:7px 13px;border-radius:10px;white-space:nowrap;font-weight:500;font-size:15px;transition:background .2s,color .2s}
+nav a{flex:none;color:var(--mute);text-decoration:none;padding:7px 13px;border-radius:10px;white-space:nowrap;font-weight:500;font-size:15px;transition:background .2s,color .2s}
 nav a:hover{color:var(--ink)}
 nav a.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
 @media(max-width:700px){.bar{padding-block:10px}nav{width:100%;justify-content:space-between}nav a{padding:7px 7px;font-size:13.5px}}
@@ -195,3 +195,23 @@ input,select,textarea{font:16px Heebo,sans-serif;padding:10px 12px;border:1px so
 .ib small{color:var(--mute)}
 .miss{background:color-mix(in srgb,#f59e0b 16%,transparent);border-radius:12px;padding:9px 12px;margin:8px 0;font-size:14px}
 .miss small{color:var(--mute)}
+
+/* Claude review */
+.rvcard{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:16px 0 0;padding:18px 20px;border-radius:var(--r);background:var(--card);box-shadow:var(--shadow);text-decoration:none;color:var(--ink);border-inline-start:4px solid transparent;border-image:var(--grad) 1;border-image-slice:1}
+.rvcard{border-image:none;border-inline-start:4px solid #8b5cf6}
+.rvcard small{color:var(--mute);font-weight:600}
+.rvcard p{margin:4px 0 8px}
+.rvcard b{white-space:nowrap;color:#8b5cf6;font-size:14px}
+.rvchips{display:flex;gap:6px;flex-wrap:wrap}
+.rvchips span{font-size:13px;background:var(--soft);border-radius:99px;padding:3px 10px}
+.rvsum p{margin:0 0 6px;font-size:16px}
+.rvh{margin:24px 0 8px;font-size:18px}
+.rv{background:var(--card);border-radius:18px;padding:14px 16px;margin-bottom:10px;box-shadow:var(--shadow);border-inline-start:4px solid var(--line)}
+.rv.urgent{border-inline-start-color:#ef4444}.rv.fix{border-inline-start-color:#f59e0b}.rv.question{border-inline-start-color:#8b5cf6}.rv.missing{border-inline-start-color:#0ea5e9}.rv.tip{border-inline-start-color:#10b981}
+.rv p{margin:6px 0 0;color:var(--mute);font-size:15px;white-space:pre-wrap}
+.rv .ans,.rv .rep{margin-top:8px;padding:8px 12px;border-radius:12px;font-size:14px;background:var(--soft)}
+.rv .rep{background:color-mix(in srgb,#8b5cf6 10%,transparent)}
+.rvact textarea{width:100%;margin-top:10px;min-height:44px}
+.rvact .btns{margin:6px 0 0}
+.rvdone{margin-top:20px}.rvdone summary{cursor:pointer;font-weight:600;color:var(--mute);margin-bottom:10px}
+@media(max-width:600px){.rvcard{flex-direction:column;align-items:flex-start}}

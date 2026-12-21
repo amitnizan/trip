@@ -22,7 +22,7 @@ const okUrl = u => /^https:\/\//.test(u || '');
 const isTodo = i => /^⏳|לא הוזמן/.test(i.title||'') || /^⏳/.test(i.notes||'');
 
 let pw = localStorage.getItem('trip_pw') || '';
-let docs = {}, items = [], recs = [], gyms = [], inbox = [], files = {}, plans = {}, rates = {...DEF_RATES}, ranges = {...DEF_RANGE};
+let docs = {}, items = [], recs = [], gyms = [], inbox = [], review = [], rmeta = {}, files = {}, plans = {}, rates = {...DEF_RATES}, ranges = {...DEF_RANGE};
 let page = 'home', bookFilter = 'all', recFilter = 'all', infoC = 'JP', infoTab = 'info', editId = null, recId = null;
 
 async function rpc(fn, args) {
@@ -38,13 +38,15 @@ async function rpc(fn, args) {
 
 function absorb(all) {
   docs = all || {};
-  items = []; recs = []; gyms = []; inbox = []; plans = {};
+  items = []; recs = []; gyms = []; inbox = []; review = []; plans = {};
   for (const [k, v] of Object.entries(docs)) {
     const [col, id] = k.split('/');
     if (col === 'items') items.push({id, ...v});
     else if (col === 'recs') recs.push({id, ...v});
     else if (col === 'gyms') gyms.push({id, ...v});
     else if (col === 'inbox') inbox.push({id, ...v});
+    else if (col === 'review') review.push({id, ...v});
+    else if (k === 'meta/review') rmeta = v || {};
     else if (k === 'meta/files') files = v || {};
     else if (col === 'plans') plans[id] = v.text || '';
     else if (k === 'meta/rates') rates = {...DEF_RATES, ...v};
@@ -74,7 +76,7 @@ $('logout').onclick = e => { e.preventDefault(); localStorage.removeItem('trip_p
 /* ---------- routing ---------- */
 function route() {
   page = (location.hash || '#home').slice(1).split('-')[0] || 'home';
-  if (!['home','japan','thailand','bookings','tips','info','money'].includes(page)) page = 'home';
+  if (!['home','japan','thailand','bookings','tips','info','money','review'].includes(page)) page = 'home';
   render();
   const sub = location.hash.match(/^#\w+-(d\d{4}-\d\d-\d\d)$/);
   if (sub) setTimeout(() => document.getElementById(sub[1])?.scrollIntoView({behavior:'smooth'}), 50);
@@ -87,6 +89,7 @@ function render() {
   const country = page === 'thailand' ? 'TH' : 'JP';
   document.body.classList.toggle('th', page === 'thailand');
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#'+page));
+  const navOn = document.querySelector('#nav a.on'); if (navOn) { const nv = $('nav'); nv.scrollLeft += navOn.getBoundingClientRect().left - nv.getBoundingClientRect().left - (nv.clientWidth - navOn.clientWidth) / 2; }
   if (document.activeElement?.classList.contains('plan')) return;
   const v = $('view');
   if (page === 'home') v.innerHTML = renderHome();
@@ -94,6 +97,7 @@ function render() {
   else if (page === 'bookings') v.innerHTML = renderBook();
   else if (page === 'tips') v.innerHTML = renderTips();
   else if (page === 'info') v.innerHTML = renderInfo();
+  else if (page === 'review') v.innerHTML = renderReview();
   else v.innerHTML = renderMoney();
   tick();
 }
@@ -125,6 +129,7 @@ function renderHome() {
     <a class="half jp" href="#japan" style="color:#fff;text-decoration:none"><small>01 · JAPAN</small><h2>יפן</h2><p>2–24 בינואר · טוקיו, האקונה, קיוטו, הירושימה, אוסקה</p></a>
     <a class="half th" href="#thailand" style="color:#fff;text-decoration:none"><small>02 · THAILAND</small><h2>תאילנד</h2><p>24 בינואר – 21 בפברואר · צ'אנג מאי, פוקט, פי פי, קראבי, סמוי, בנגקוק</p></a>
   </section>
+  ${reviewCard()}
   <div class="grid2">
     <div>
       <h2 class="sec">המסלול</h2>
@@ -152,6 +157,27 @@ function tick() {
   t.querySelectorAll('.tnum b').forEach((b, n) => b.textContent = n ? String(v[n]).padStart(2,'0') : v[n]);
 }
 setInterval(tick, 1000);
+
+const RK = {urgent:['🔴','דחוף'], fix:['🟠','כדאי לתקן'], question:['❓','שאלות שלי אלייך'], missing:['📋','חסר מידע'], tip:['🟢','שיפורים והמלצות']};
+const rvOpen = r => r.status !== 'done';
+function reviewCard() {
+  const open = review.filter(rvOpen), c = k => open.filter(r => r.kind === k).length;
+  return `<a class="rvcard" href="#review"><div><small>🧠 מה Claude חושב על הטיול</small><p>${esc(rmeta.summary || 'הסקירה שלי על הטיול: מה לתקן, מה חסר ומה אני ממליץ.')}</p>
+    <div class="rvchips">${Object.entries(RK).map(([k,[ic,l]]) => c(k) ? `<span>${ic} ${c(k)} ${l}</span>` : '').join('')}${open.length ? '' : '<span>✅ אין הערות פתוחות</span>'}</div></div><b>לכל ההערות ←</b></a>`;
+}
+function renderReview() {
+  const when = rmeta.updatedAt ? new Date(rmeta.updatedAt).toLocaleString('he-IL', {day:'numeric', month:'numeric', hour:'2-digit', minute:'2-digit'}) : '';
+  const open = review.filter(rvOpen).sort((a,b) => (a.ord||99) - (b.ord||99)), done = review.filter(r => !rvOpen(r)).sort((a,b) => (b.doneAt||'').localeCompare(a.doneAt||''));
+  const card = r => `<div class="rv ${r.kind}" id="rv-${esc(r.id)}"><b>${esc(r.title)}</b>${r.text ? `<p>${esc(r.text)}</p>` : ''}
+    ${r.answer ? `<div class="ans">💬 ${esc(r.answerBy || '')}: ${esc(r.answer)}${r.status === 'answered' ? '<small> · Claude יעדכן בבדיקה הבאה</small>' : ''}</div>` : ''}
+    ${r.reply ? `<div class="rep">🧠 ${esc(r.reply)}</div>` : ''}
+    ${rvOpen(r) ? `<div class="rvact"><textarea rows="2" data-rv-in="${esc(r.id)}" placeholder="${r.kind === 'question' ? 'התשובה שלך…' : 'תגובה, או מה עשיתן…'}"></textarea>
+      <div class="btns"><button class="btn sm" data-rv-send="${esc(r.id)}">שליחה</button>${r.kind !== 'question' ? `<button class="btn ghost sm" data-rv-done="${esc(r.id)}">✅ טופל</button>` : ''}</div></div>` : ''}</div>`;
+  return `<h2 class="sec">🧠 מה אני חושב על הטיול</h2>
+  <div class="card rvsum"><p>${esc(rmeta.summary || '')}</p><small class="note">${when ? 'עודכן לאחרונה: ' + esc(when) + ' · ' : ''}מתעדכן לבד כמה פעמים ביום – אחרי כל הזמנה חדשה, תשובה או שינוי באתר.</small></div>
+  ${Object.entries(RK).map(([k,[ic,l]]) => { const g = open.filter(r => r.kind === k); return g.length ? `<h3 class="rvh">${ic} ${l}</h3>${g.map(card).join('')}` : ''; }).join('') || '<p class="note">אין הערות פתוחות 🎉</p>'}
+  ${done.length ? `<details class="rvdone"><summary>✅ טופל (${done.length})</summary>${done.map(card).join('')}</details>` : ''}`;
+}
 
 function inboxHtml(compact) {
   const ago = t => { const h = Math.round((Date.now() - new Date(t)) / 36e5); return h < 1 ? 'הרגע' : h < 24 ? 'לפני ' + h + ' שעות' : 'לפני ' + Math.round(h/24) + ' ימים'; };
@@ -348,6 +374,18 @@ $('fClose').onclick = () => $('dlg').close();
 $('view').addEventListener('click', e => {
   if (e.target.closest('a.go')) return;
   if (e.target.closest('[data-up]')) { openUpload(); return; }
+  const rs = e.target.closest('[data-rv-send]'), rd = e.target.closest('[data-rv-done]');
+  if (rs || rd) {
+    const id = (rs || rd).dataset[rs ? 'rvSend' : 'rvDone'], r = review.find(x => x.id === id); if (!r) return;
+    const txt = document.querySelector(`[data-rv-in="${id}"]`)?.value.trim() || '';
+    if (rs && !txt) return;
+    const me = localStorage.getItem('trip_me') || 'עמית', now = new Date().toISOString();
+    const nr = {...r}; delete nr.id;
+    if (txt) { nr.answer = (r.answer && r.status === 'answered' ? r.answer + ' / ' : '') + txt; nr.answerBy = me; nr.answeredAt = now; nr.status = 'answered'; }
+    if (rd) { nr.status = 'done'; nr.doneAt = now; nr.doneBy = me; }
+    save('review/' + id, nr).then(() => { $('status').textContent = 'נשמר ✓'; render(); }).catch(() => $('status').textContent = 'שמירה נכשלה');
+    return;
+  }
   const fb = e.target.closest('[data-f]'); if (fb) { bookFilter = fb.dataset.f; render(); return; }
   const ic = e.target.closest('[data-ic]'); if (ic) { infoC = ic.dataset.ic; render(); return; }
   const itb = e.target.closest('[data-it]'); if (itb) { infoTab = itb.dataset.it; render(); return; }
