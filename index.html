@@ -2,13 +2,17 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <title>הטיול שלנו · יפן ותאילנד</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='15' y='15' width='70' height='70' rx='22' fill='%236366f1'/></svg>">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="הטיול שלנו">
+<meta name="theme-color" content="#6366f1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 
@@ -16,7 +20,7 @@
   <div class="login-card">
     <div class="sun"></div>
     <h1>הטיול שלנו</h1>
-    <p>יפן ← תאילנד · ינואר–פברואר 2027</p>
+    <p>יפן ותאילנד</p>
     <form id="loginForm">
       <label>סיסמה<input type="password" id="pw" autocomplete="current-password" required></label>
       <button class="btn" type="submit">כניסה</button>
@@ -36,17 +40,45 @@
       <a href="#bookings">כרטיסים</a>
       <a href="#tips">המלצות</a>
       <a href="#info">מידע</a>
-      <a href="#review">🧠 Claude</a>
+      <a href="#review">🧠 Claude <span class="bdg" hidden></span></a>
       <a href="#money">כסף</a>
     </nav>
   </div>
 </header>
 
+<div id="off" class="wrap offbar" hidden></div>
 <main id="view" class="wrap"></main>
-<p id="status" class="wrap status"></p>
-<footer class="wrap foot">עמית ולינוי · <a href="#" id="logout">יציאה</a></footer>
+<footer class="wrap foot">אני: <b id="whoami"></b> · <a href="#" class="swme">החלפה</a> · <a href="#" id="logout">יציאה</a></footer>
+<nav id="tabs" aria-label="תפריט"><a href="#home"><span>🏠</span>בית</a><a href="#japan"><span>🇯🇵</span>יפן</a><a href="#thailand"><span>🇹🇭</span>תאילנד</a><a href="#bookings"><span>🎟</span>כרטיסים</a><button type="button" id="more"><span>☰</span>עוד<i class="bdg" hidden></i></button></nav>
 <button class="btn fab" id="add" aria-label="הוספה">+</button>
 </div>
+
+<div id="toast" popover="manual" role="status"></div>
+
+<dialog id="mdlg"><div class="det menu"><div class="dtop"><h2>עוד</h2><button class="x" data-x aria-label="סגירה">✕</button></div>
+<a href="#review"><span>🧠</span><div><b>מה Claude חושב <i class="bdg" hidden></i></b><small>מה דחוף, שאלות אליכן והמלצות</small></div></a>
+<a href="#money"><span>💰</span><div><b>כסף</b><small>מי שילמה ומי חייבת</small></div></a>
+<a href="#tips"><span>⭐</span><div><b>המלצות</b><small>מקומות לפי עיר</small></div></a>
+<a href="#info"><span>ℹ️</span><div><b>מידע</b><small>מוניות, חירום, כניסה למדינה, חדרי כושר, מפות</small></div></a>
+<button type="button" class="swme"><span>👤</span><div><b>מי אני</b><small>החלפה בין עמית ללינוי</small></div></button></div></dialog>
+
+<dialog id="adlg"><div class="det menu"><div class="dtop"><h2>מה מוסיפים?</h2><button class="x" data-x aria-label="סגירה">✕</button></div>
+<button type="button" data-add="up"><span>📤</span><div><b>הזמנה או כרטיס</b><small>מעלים קובץ, Claude ממלא את כל הפרטים</small></div></button>
+<button type="button" data-add="exp"><span>💰</span><div><b>הוצאה</b><small>מה, כמה ומי שילמה</small></div></button>
+<button type="button" data-add="rec"><span>⭐</span><div><b>המלצה</b><small>מקום ששמעתן עליו</small></div></button>
+<button type="button" data-add="man"><span>✍️</span><div><b>הוספה ידנית</b><small>טופס מלא עם כל הפרטים</small></div></button></div></dialog>
+
+<dialog id="wdlg"><div class="det"><h2 style="margin:0">מי משתמשת במכשיר הזה?</h2><p class="note">כדי שנדע מי כתבה, העלתה ושילמה.</p><div class="g2"><button class="btn" data-me="עמית">עמית</button><button class="btn" data-me="לינוי">לינוי</button></div></div></dialog>
+
+<dialog id="edlg"><form id="efrm">
+<div class="dtop"><h2 id="eTitle">הוצאה חדשה</h2><button type="button" class="x" data-x aria-label="סגירה">✕</button></div>
+<input type="hidden" id="e_kind">
+<div class="g2"><label>כמה<input id="e_amount" type="number" step="any" min="0" inputmode="decimal" required></label><label>מטבע<select id="e_cur"><option value="ILS">₪ שקל</option><option value="JPY">¥ ין</option><option value="THB">฿ באט</option><option value="USD">$ דולר</option></select></label></div>
+<label id="e_nameL">על מה<input id="e_name" placeholder="ארוחת ערב, מונית…"></label>
+<div class="g2"><label id="e_whoL">מי שילמה<select id="e_who"><option>עמית</option><option>לינוי</option></select></label><label>תאריך<input type="date" id="e_date"></label></div>
+<label id="e_splitL">בשביל מי<select id="e_split"><option value="both">שתינו (חצי-חצי)</option><option value="עמית">רק עמית</option><option value="לינוי">רק לינוי</option></select></label>
+<button class="btn" type="submit">שמירה</button>
+</form></dialog>
 
 <dialog id="dlg"><form id="frm">
 <div class="row"><b id="fTitle">הוספה</b><button type="button" class="btn ghost" id="fClose">סגירה</button></div>
@@ -65,7 +97,7 @@
 <div class="g2"><label>סכום<input id="f_amount" type="number" step="any" inputmode="decimal"></label><label>מטבע<select id="f_cur"><option>ILS</option><option>JPY</option><option>THB</option><option>USD</option></select></label></div>
 <div class="g2"><label>מי שילמה<select id="f_paid"><option value="">— עוד לא שולם</option><option>עמית</option><option>לינוי</option><option value="agency">כל אחת לעצמה / סוכנות</option></select></label>
 <label>בשביל מי<select id="f_split"><option value="both">שתינו (חצי-חצי)</option><option value="עמית">רק עמית</option><option value="לינוי">רק לינוי</option></select></label></div>
-<label>גודל ההזמנה (קובע עד מתי להזמין)<select id="f_big"><option value="">אוטומטי (מלון/טיסה = גדולה)</option><option value="true">גדולה – מלון, טיסה, פארק, מסעדה מבוקשת: עד 1.1</option><option value="false">קטנה – לכל המאוחר 3 ימים לפני התאריך</option></select></label>
+<label>גודל ההזמנה (קובע עד מתי להזמין)<select id="f_big"><option value="">אוטומטי (מלון/טיסה = גדולה)</option><option value="true">גדולה – מלון, טיסה, פארק, מסעדה מבוקשת: לפני הטיסה</option><option value="false">קטנה – לכל המאוחר 3 ימים לפני התאריך</option></select></label>
 <div class="g2"><label>להזמין עד (אם מוקדם יותר)<input type="date" id="f_bookby"></label><label>דחיפות<select id="f_prio"><option value="">—</option><option value="1">🔴 דחוף</option><option value="2">🟠 בקרוב</option><option value="3">🟢 לא דחוף</option></select></label></div>
 <label>פרטים מלאים (שורה לכל פרט, למשל "מושבים: 5A, 5B")<textarea id="f_info" rows="6" placeholder="סוג חדר: Twin&#10;ביטול: חינם עד 30.1&#10;כבודה: 20 ק&quot;ג"></textarea></label>
 <label>הערות<textarea id="f_notes" rows="4"></textarea></label>
@@ -97,8 +129,8 @@
 
 <dialog id="det"><div class="det" id="detBody"></div></dialog>
 
-<script src="config.js?v=9"></script>
-<script src="info.js?v=9"></script>
-<script src="app.js?v=9"></script>
+<script src="config.js?v=10"></script>
+<script src="info.js?v=10"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
