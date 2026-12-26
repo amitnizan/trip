@@ -223,6 +223,15 @@ summary::-webkit-details-marker{display:none}
 .rvchips{display:flex;gap:6px;flex-wrap:wrap}
 .rvchips span{font-size:13px;font-weight:500;background:var(--soft);border-radius:99px;padding:3px 10px}
 .rvsum p{margin:0 0 6px}
+.askc{margin-top:14px}.askc h3{margin:0 0 10px}
+.qa{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.qa p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.qa p+p{margin-top:8px}
+.qa small{display:block;color:var(--mute);font-size:13px}
+.qa .q{font-weight:600}.qa .q small{font-weight:400}
+.qa .a{padding:10px 14px;border-radius:12px;background:color-mix(in srgb,var(--acc) 10%,var(--card))}
+.asking{display:flex;align-items:center;gap:12px;margin:12px 0 0!important;padding:12px 14px;border-radius:12px;background:var(--soft);font-weight:500}
+.spin{flex:none;width:18px;height:18px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--acc);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
 .rvh{margin:24px 0 8px;font-size:18px;display:flex;align-items:center;gap:9px}
 .rvh::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--c)}
 .rvh.urgent{--c:var(--red)}.rvh.fix{--c:var(--amb)}.rvh.question{--c:var(--jp)}.rvh.missing{--c:var(--mute)}.rvh.tip{--c:var(--grn)}

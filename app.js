@@ -42,7 +42,7 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); retu
 const smooth = () => matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth';
 
 let pw = localStorage.getItem('trip_pw') || '';
-let docs = {}, items = [], recs = [], gyms = [], inbox = [], review = [], rmeta = {}, files = {}, plans = {}, rates = {...DEF_RATES}, ranges = {};
+let docs = {}, items = [], recs = [], gyms = [], inbox = [], review = [], asks = [], rmeta = {}, files = {}, plans = {}, rates = {...DEF_RATES}, ranges = {};
 let page = 'home', bookFilter = 'all', bookState = 'yes', bookQ = '', recFilter = 'all', infoC = 'JP', infoTab = 'info', editId = null, recId = null;
 let seq = 0, busy = 0, lastRaw = '', dirty = false, editing = null;
 /* typed but not yet on the server: both survive closing the app without internet */
@@ -75,7 +75,7 @@ const failed = e => toast(e?.offline ? 'לא נשמר – אין חיבור. נ�
 
 function absorb(all) {
   docs = {...all, ...outbox}; ranges = {}; rmeta = {}; files = {}; rates = {...DEF_RATES};
-  items = []; recs = []; gyms = []; inbox = []; review = []; plans = {};
+  items = []; recs = []; gyms = []; inbox = []; review = []; asks = []; plans = {};
   for (const [k, v] of Object.entries(docs)) {
     const [col, id] = k.split('/');
     if (col === 'items') items.push({id, ...v});
@@ -83,6 +83,7 @@ function absorb(all) {
     else if (col === 'gyms') gyms.push({id, ...v});
     else if (col === 'inbox') inbox.push({id, ...v});
     else if (col === 'review') review.push({id, ...v});
+    else if (col === 'ask') asks.push({id, ...v});
     else if (k === 'meta/review') rmeta = v || {};
     else if (k === 'meta/files') files = v || {};
     else if (col === 'plans') plans[id] = v.text || '';
@@ -111,7 +112,8 @@ async function load() {
 function take(all) {
   const raw = JSON.stringify(all);
   if (raw === lastRaw) { cacheDocs(Date.now()); return; }
-  lastRaw = raw; absorb(all); cacheDocs(Date.now());
+  const checked = checkOpen(), asked = openAsks().map(a => a.id); lastRaw = raw; absorb(all); cacheDocs(Date.now());
+  if (asks.some(a => a.answer && asked.includes(a.id))) toast('Claude ענה לשאלה ✓'); else if (checked && !checkOpen()) toast('Claude סיים לבדוק, והסקירה עודכנה ✓');
   if (typing()) dirty = true; else render();
 }
 
@@ -330,6 +332,52 @@ function reviewCard() {
   return `<a class="card rvcard" href="#review"><div><h3>${ico('brain')} מה Claude חושב על הטיול</h3><p>${esc(rmeta.summary || 'הסקירה שלי על הטיול: מה לתקן, מה חסר ומה אני ממליץ.')}</p>
     <div class="rvchips">${Object.entries(RK).map(([k,l]) => c(k) ? `<span>${c(k)} ${l}</span>` : '').join('')}${open.length ? '' : '<span>אין הערות פתוחות</span>'}</div></div><b>לכל ההערות ←</b></a>`;
 }
+/* Asking Claude. A question is kept in ask/<id>, "check everything now" in meta/ask, and the database wakes Claude up
+   (setup-refresh.sql). If that is not possible, the request simply waits for Claude's next regular check.
+   The phone writes a request once and never again, so it can not cover an answer that is already on its way. */
+let askDraft = '', askBusy = '';
+const ASK_MS = 10*6e4, asleep = lsGet('trip_asleep', {});           // requests of this phone that did not wake Claude up
+const checkOpen = () => { const a = docs['meta/ask']; return a?.at && a.at > (rmeta.updatedAt || '') ? a : null; };
+const awake = (a, key) => askBusy === key || (!asleep[a.at] && Date.now() - new Date(a.at) < ASK_MS);
+const openAsks = () => asks.filter(a => !a.answer);
+const spinner = t => `<p class="asking" role="status"><span class="spin"></span><span>${t}</span></p>`;
+const linked = t => esc(t).replace(/https:\/\/[^\s<]+[^\s<.,)]/g, u => `<a href="${u}" target="_blank" rel="noopener">${u.replace(/^https:\/\/(www\.)?/, '').replace(/^([^/]*\/.{18}).+/, '$1…')}</a>`);
+function checkHtml() {
+  const a = checkOpen();
+  if (askBusy === 'check' || (a && awake(a, 'check'))) return spinner('Claude בודק עכשיו את כל הטיול. זה לוקח כמה דקות, והעמוד יתעדכן לבד.');
+  return `${a ? `<p class="note">${asleep[a.at] ? 'הבקשה נשמרה, ו-Claude יענה בבדיקה הבאה.' : 'עוד לא הגיע עדכון. אפשר ללחוץ שוב, או לחכות לבדיקה הבאה.'}</p>` : ''}<div class="btns"><button class="btn ghost" data-check>${ico('refresh-cw')} לעדכן עכשיו</button></div>`;
+}
+function asksHtml() {
+  const l = asks.slice().sort((a,b) => (b.at||'').localeCompare(a.at||''));
+  const row = a => `<div class="qa"><p class="q"><small>${esc(a.by || '')}</small>${esc(a.q)}</p>${a.answer ? `<p class="a"><small>Claude</small>${linked(a.answer)}</p>` : awake(a, a.id) ? spinner('Claude חושב. התשובה תופיע כאן בעוד כמה דקות.') : `<p class="note">${asleep[a.at] ? 'השאלה נשמרה, ו-Claude יענה בבדיקה הבאה.' : 'עוד אין תשובה. "לעדכן עכשיו" יעיר את Claude שוב.'}</p>`}</div>`;
+  return `<div class="card askc"><h3>${ico('message-circle')} לשאול את Claude</h3>
+    <textarea rows="2" data-ask-in aria-label="השאלה שלך" placeholder="כל שאלה על הטיול. למשל: לקחת מזוודה קשיחה או רכה?">${esc(askDraft)}</textarea>
+    <div class="btns"><button class="btn" data-ask${askBusy ? ' disabled' : ''}>שליחת השאלה</button></div>
+    ${l.slice(0,3).map(row).join('')}${l.length > 3 ? `<details class="fold" data-k="asks"><summary>שאלות קודמות (${l.length - 3})</summary>${l.slice(3).map(row).join('')}</details>` : ''}</div>`;
+}
+/* true when Claude was really woken up */
+async function wake() {
+  try {
+    let r = await rpc('trip_refresh', {p: pw});
+    if (r?.state === 'wait') { await new Promise(ok => setTimeout(ok, r.sec*1000 + 500)); r = await rpc('trip_refresh', {p: pw}); }
+    if (r?.state !== 'started') return false;
+    await new Promise(ok => setTimeout(ok, 5000));                   // the call leaves the database a moment later
+    const code = (await rpc('trip_refresh_status', {p: pw}).catch(() => null))?.code;
+    return !(code >= 400);
+  } catch { return false; }
+}
+async function ask(q) {
+  if (askBusy) return;
+  const id = q ? 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2,5) : 'check', at = new Date().toISOString();
+  askBusy = id; document.activeElement?.blur();
+  try {
+    const p = q ? save('ask/' + id, {at, by: me() || '', q}, true) : save('meta/ask', {at, by: me() || ''});
+    if (q) askDraft = '';
+    render(); const sent = await p;
+    if (!sent || !await wake()) { asleep[at] = 1; lsSet('trip_asleep', asleep); toast(q ? 'השאלה נשמרה. Claude יענה בבדיקה הבאה' : 'הבקשה נשמרה. Claude יענה בבדיקה הבאה'); }
+  } catch (e) { if (q && !askDraft) askDraft = q; failed(e); }
+  askBusy = ''; if (typing()) dirty = true; else render();
+}
 function renderReview() {
   const when = rmeta.updatedAt ? new Date(rmeta.updatedAt).toLocaleString('he-IL', {day:'numeric', month:'numeric', hour:'2-digit', minute:'2-digit'}) : '';
   const open = review.filter(rvOpen).sort((a,b) => (a.ord||99) - (b.ord||99)), done = review.filter(r => !rvOpen(r)).sort((a,b) => (b.doneAt||'').localeCompare(a.doneAt||''));
@@ -339,7 +387,8 @@ function renderReview() {
     ${!rvOpen(r) ? '' : `<div class="rvact">${r.kind === 'question' || rvDraft[r.id] != null ? `<textarea rows="1" data-rv-in="${esc(r.id)}" placeholder="${r.kind === 'question' ? 'התשובה שלכן…' : 'תגובה, או מה עשיתן…'}">${esc(rvDraft[r.id]||'')}</textarea>
       <div class="btns"><button class="btn sm" data-rv-send="${esc(r.id)}">שליחה</button>` : `<div class="btns"><button class="btn ghost sm" data-rv-open="${esc(r.id)}">${ico('message-circle')} תגובה</button>`}${r.kind !== 'question' ? `<button class="btn ghost sm" data-rv-done="${esc(r.id)}">${ico('check')} טופל</button>` : ''}</div></div>`}</div>`;
   return `<h2 class="sec">${ico('brain')} מה Claude חושב על הטיול</h2>
-  <div class="card rvsum"><p>${esc(rmeta.summary || '')}</p><small class="note">${when ? 'עודכן לאחרונה: ' + esc(when) + ' · ' : ''}מתעדכן לבד כמה פעמים ביום – אחרי כל הזמנה חדשה, תשובה או שינוי באתר.</small></div>
+  <div class="card rvsum"><p>${esc(rmeta.summary || '')}</p><small class="note">${when ? 'עודכן לאחרונה: ' + esc(when) + ' · ' : ''}מתעדכן לבד כמה פעמים ביום – אחרי כל הזמנה חדשה, תשובה או שינוי באתר.</small>${checkHtml()}</div>
+  ${asksHtml()}
   ${Object.entries(RK).map(([k,l]) => { const g = open.filter(r => rvKind(r) === k); return g.length ? `<h3 class="rvh ${k}">${l}</h3>${g.map(card).join('')}` : ''; }).join('') || '<p class="empty">אין הערות פתוחות 🎉</p>'}
   ${done.length ? `<details class="rvdone fold" data-k="rvdone"><summary>טופל (${done.length})</summary>${done.map(card).join('')}</details>` : ''}`;
 }
@@ -650,6 +699,8 @@ $('view').addEventListener('click', e => {
   const ex = e.target.closest('[data-exp]'); if (ex) { openExp(ex.dataset.exp); return; }
   const pe = e.target.closest('[data-pe]'); if (pe) { editing = pe.dataset.pe; render(); const t = document.querySelector('textarea.plan'); t?.focus(); t?.setSelectionRange(t.value.length, t.value.length); return; }
   const pn = e.target.closest('[data-pdone]'); if (pn) { flushPlan(pn.dataset.pdone); editing = null; render(); return; }
+  if (e.target.closest('[data-check]')) { ask(); return; }
+  if (e.target.closest('[data-ask]')) { const q = askDraft.trim(); if (q) ask(q); else document.querySelector('[data-ask-in]').focus(); return; }
   const ro = e.target.closest('[data-rv-open]'); if (ro) { rvDraft[ro.dataset.rvOpen] = ''; render(); document.querySelector(`[data-rv-in="${ro.dataset.rvOpen}"]`)?.focus(); return; }
   const rs = e.target.closest('[data-rv-send]'), rd = e.target.closest('[data-rv-done]');
   if (rs || rd) {
@@ -683,6 +734,7 @@ async function flushPlan(d, quiet) {
 $('view').addEventListener('input', e => {
   const t = e.target;
   if (t.tagName === 'TEXTAREA') grow(t);
+  if ('askIn' in t.dataset) askDraft = t.value;
   if (t.dataset.rvIn) rvDraft[t.dataset.rvIn] = t.value;
   if (t.id === 'bq') { bookQ = t.value; filterBook(); }
   if (t.classList.contains('plan')) { const d = t.dataset.d; drafts[d] = t.value; keepDrafts(); clearTimeout(timers[d]); timers[d] = setTimeout(() => flushPlan(d), 1200); }
