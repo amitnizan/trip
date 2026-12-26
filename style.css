@@ -245,6 +245,16 @@ summary::-webkit-details-marker{display:none}
 .cost{margin:0}.cost td:last-child{text-align:end}
 .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:8px}
 .xl{overflow:hidden}
+/* who paid for what: one card per person, one folding line per kind */
+.pps{display:grid;gap:14px;align-items:start;margin-top:10px}
+@media(min-width:821px){.pps{grid-template-columns:1fr 1fr}}
+.pph{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:8px}
+.pph h3{margin:0}.pph b{font-size:22px;font-weight:800}
+.pp .fold{margin:0;border-top:1px solid var(--line)}
+.pp summary>i{font-style:normal;font-size:13px;color:var(--mute);background:var(--soft);border-radius:99px;padding:1px 9px}
+.pp summary>b{margin-inline-start:auto;font-weight:700;font-variant-numeric:tabular-nums}
+.pp .fold summary::after{margin-inline-start:4px}
+.pp .xr{padding-inline:4px}.pp .who{display:none}
 .xr{display:flex;justify-content:space-between;gap:14px;padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer}
 .xr:last-child{border-bottom:0}
 .xr:hover{background:var(--soft)}

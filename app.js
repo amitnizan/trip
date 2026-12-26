@@ -512,19 +512,25 @@ function renderMoney() {
   const m0 = n => `<span class="nw">${Math.round(n).toLocaleString('he-IL')} ₪</span>`;
   const rowsM = [['שילמה על הוצאות', paid], ['החלק שלה', owe], ['העבירה לשנייה', sent], ['קיבלה מהשנייה', got]].filter(([,o]) => PEOPLE.some(p => o[p] > 0));
   const open = exp.filter(i => !i.paidBy && !isTransfer(i));
-  const cat = Object.entries(TYPES).map(([k,[ic,lb]]) => [ic, k === 'other' ? 'קטנות ואחר' : lb, exp.filter(i => (TYPES[i.type] ? i.type : 'other') === k && PEOPLE.includes(i.paidBy) && !isTransfer(i)).reduce((s,i) => s + i.amount*(rates[i.currency]||1), 0)]).filter(c => c[2] > 0).sort((a,b) => b[2]-a[2]);
-  const small = exp.filter(isExp).reverse(), booked = exp.filter(i => !isExp(i));
+  const ilsOf = i => i.amount*(rates[i.currency]||1), sum = l => l.reduce((s,i) => s + ilsOf(i), 0);
+  /* [type, icon, label, items], the most expensive kind first */
+  const byType = l => Object.entries(TYPES).map(([k,[ic,lb]]) => [k, ic, k === 'other' ? 'קטנות ואחר' : lb, l.filter(i => (TYPES[i.type] ? i.type : 'other') === k)]).filter(g => g[3].length).sort((a,b) => sum(b[3]) - sum(a[3]));
+  const real = exp.filter(i => !isTransfer(i)), cat = byType(real.filter(i => PEOPLE.includes(i.paidBy)));
+  const small = exp.filter(isExp).reverse(), booked = exp.filter(i => !isExp(i) && !PEOPLE.includes(i.paidBy));
   const xrow = i => `<div class="xr" role="button" tabindex="0" data-id="${esc(i.id)}"><div><b>${esc(disp(i))}</b><small>${esc([i.date && nice(i.date), isTransfer(i) ? 'העברה ל'+i.split : i.split && i.split !== 'both' ? 'רק '+i.split : '', ('items/'+i.id) in outbox && 'מחכה לאינטרנט'].filter(Boolean).join(' · '))}</small></div>
     <div class="xa"><b class="nw">${esc(money(i.amount,i.currency||'ILS'))}</b>${i.currency && i.currency !== 'ILS' ? `<small>≈ ${m0(i.amount*(rates[i.currency]||1))}</small>` : ''}${i.paidBy==='agency'?'<small>כל אחת לעצמה</small>':i.paidBy?`<span class="who">${esc(i.paidBy)}</span>`:'<small>עוד לא שולם</small>'}</div></div>`;
+  const person = p => { const l = real.filter(i => i.paidBy === p);
+    return `<div class="card pp"><div class="pph"><h3>${esc(p)} שילמה</h3><b>${m0(sum(l))}</b></div>${byType(l).map(([k,ic,lb,g]) => `<details class="fold" data-k="${esc('pay-'+p+'-'+k)}"><summary>${ico(ic)}<span>${lb}</span><i>${g.length}</i><b>${m0(sum(g))}</b></summary>${g.map(xrow).join('')}</details>`).join('') || '<p class="note">עוד לא נרשם תשלום.</p>'}</div>`; };
   return `<h2 class="sec">${ico('wallet')} כסף וחשבון</h2>
   <div class="card"><div class="ow">${esc(line)}</div>${Math.abs(net)<1?'':`<div class="big">${m0(Math.abs(net))}</div>`}
   <table class="mini"><thead><tr><th></th>${PEOPLE.map(p => `<th>${esc(p)}</th>`).join('')}</tr></thead><tbody>${rowsM.map(([l,o]) => `<tr><td>${l}</td>${PEOPLE.map(p => `<td>${o[p] ? m0(o[p]) : '–'}</td>`).join('')}</tr>`).join('')}</tbody></table>
   <div class="btns"><button class="btn" data-exp="e">${ico('plus')} הוצאה</button><button class="btn ghost" data-exp="t">${ico('hand-coins')} החזרנו כסף</button></div>
   <details class="fold" data-k="rates"><summary>שערי מטבע (לשקל)</summary><div class="g3">${['JPY','THB','USD'].map(c => `<label>${{JPY:'ין יפני',THB:'באט',USD:'דולר'}[c]}<input class="rate" data-c="${c}" type="number" step="any" inputmode="decimal" value="${rates[c]}"></label>`).join('')}</div></details></div>
   ${open.length ? `<div class="miss">עוד לא שולם: ${open.map(i => esc(disp(i)) + ' (' + esc(money(i.amount, i.currency||'ILS')) + ')').join(' · ')}. כשמשלמות – פותחות, "עריכה", ומסמנות מי שילמה.</div>` : ''}
-  ${cat.length ? `<h2 class="sec">כמה עלה עד עכשיו</h2><div class="card"><table class="mini cost"><tbody>${cat.map(([ic,l,n]) => `<tr><td>${ico(ic)} ${l}</td><td>${m0(n)}</td></tr>`).join('')}<tr class="sum"><td>סך הכל לשתינו</td><td>${m0(cat.reduce((s,c) => s + c[2], 0))}</td></tr></tbody></table></div>` : ''}
+  ${cat.length ? `<h2 class="sec">מי שילמה על מה</h2><p class="note">הסכום המלא שכל אחת שילמה, לפני החלוקה ביניכן. לחיצה על שורה פותחת את הפירוט.</p><div class="pps">${PEOPLE.map(person).join('')}</div>
+  <h2 class="sec">כמה עלה עד עכשיו</h2><div class="card"><table class="mini cost"><tbody>${cat.map(([,ic,l,g]) => `<tr><td>${ico(ic)} ${l}</td><td>${m0(sum(g))}</td></tr>`).join('')}<tr class="sum"><td>סך הכל לשתינו</td><td>${m0(sum(cat.flatMap(g => g[3])))}</td></tr></tbody></table></div>` : ''}
   ${small.length ? `<h2 class="sec">הוצאות והעברות</h2><div class="xl">${small.map(xrow).join('')}</div>` : ''}
-  ${booked.length ? `<h2 class="sec">הזמנות וכרטיסים</h2><div class="xl">${booked.map(xrow).join('')}</div>` : ''}
+  ${booked.length ? `<h2 class="sec">עוד לא שולם, או כל אחת לעצמה</h2><div class="xl">${booked.map(xrow).join('')}</div>` : ''}
   ${exp.length ? '' : '<p class="empty">עוד אין הוצאות. הראשונה נכנסת בכפתור "הוצאה".</p>'}
   <p class="note">"כל אחת לעצמה" ו"עוד לא שולם" לא נכנסים לחשבון.</p>`;
 }
