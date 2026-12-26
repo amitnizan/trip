@@ -495,6 +495,8 @@ function mapCsv() {
   return rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 
+/* who is going to pay for something that is not paid yet */
+const payTxt = i => PEOPLE.includes(i.payer) ? 'תשלם: ' + i.payer : i.payer === 'both' ? 'כל אחת תשלם חצי' : '';
 const isTransfer = i => String(i.title||'').startsWith('💸') && PEOPLE.includes(i.split);
 function settle() {
   const paid = {}, owe = {}, sent = {}, got = {}; PEOPLE.forEach(p => { paid[p] = 0; owe[p] = 0; sent[p] = 0; got[p] = 0; });
@@ -516,9 +518,9 @@ function renderMoney() {
   /* [type, icon, label, items], the most expensive kind first */
   const byType = l => Object.entries(TYPES).map(([k,[ic,lb]]) => [k, ic, k === 'other' ? 'קטנות ואחר' : lb, l.filter(i => (TYPES[i.type] ? i.type : 'other') === k)]).filter(g => g[3].length).sort((a,b) => sum(b[3]) - sum(a[3]));
   const real = exp.filter(i => !isTransfer(i)), cat = byType(real.filter(i => PEOPLE.includes(i.paidBy)));
-  const small = exp.filter(isExp).reverse(), booked = exp.filter(i => !isExp(i) && !PEOPLE.includes(i.paidBy));
+  const small = exp.filter(isExp).reverse(), each = exp.filter(i => i.paidBy === 'agency');
   const xrow = i => `<div class="xr" role="button" tabindex="0" data-id="${esc(i.id)}"><div><b>${esc(disp(i))}</b><small>${esc([i.date && nice(i.date), isTransfer(i) ? 'העברה ל'+i.split : i.split && i.split !== 'both' ? 'רק '+i.split : '', ('items/'+i.id) in outbox && 'מחכה לאינטרנט'].filter(Boolean).join(' · '))}</small></div>
-    <div class="xa"><b class="nw">${esc(money(i.amount,i.currency||'ILS'))}</b>${i.currency && i.currency !== 'ILS' ? `<small>≈ ${m0(i.amount*(rates[i.currency]||1))}</small>` : ''}${i.paidBy==='agency'?'<small>כל אחת לעצמה</small>':i.paidBy?`<span class="who">${esc(i.paidBy)}</span>`:'<small>עוד לא שולם</small>'}</div></div>`;
+    <div class="xa"><b class="nw">${esc(money(i.amount,i.currency||'ILS'))}</b>${i.currency && i.currency !== 'ILS' ? `<small>≈ ${m0(i.amount*(rates[i.currency]||1))}</small>` : ''}${i.paidBy==='agency'?'<small>כל אחת לעצמה</small>':i.paidBy?`<span class="who">${esc(i.paidBy)}</span>`:payTxt(i)?`<span class="who next">${esc(payTxt(i))}</span>`:'<small>לא נקבע מי תשלם</small>'}</div></div>`;
   const person = p => { const l = real.filter(i => i.paidBy === p);
     return `<div class="card pp"><div class="pph"><h3>${esc(p)} שילמה</h3><b>${m0(sum(l))}</b></div>${byType(l).map(([k,ic,lb,g]) => `<details class="fold" data-k="${esc('pay-'+p+'-'+k)}"><summary>${ico(ic)}<span>${lb}</span><i>${g.length}</i><b>${m0(sum(g))}</b></summary>${g.map(xrow).join('')}</details>`).join('') || '<p class="note">עוד לא נרשם תשלום.</p>'}</div>`; };
   return `<h2 class="sec">${ico('wallet')} כסף וחשבון</h2>
@@ -526,11 +528,11 @@ function renderMoney() {
   <table class="mini"><thead><tr><th></th>${PEOPLE.map(p => `<th>${esc(p)}</th>`).join('')}</tr></thead><tbody>${rowsM.map(([l,o]) => `<tr><td>${l}</td>${PEOPLE.map(p => `<td>${o[p] ? m0(o[p]) : '–'}</td>`).join('')}</tr>`).join('')}</tbody></table>
   <div class="btns"><button class="btn" data-exp="e">${ico('plus')} הוצאה</button><button class="btn ghost" data-exp="t">${ico('hand-coins')} החזרנו כסף</button></div>
   <details class="fold" data-k="rates"><summary>שערי מטבע (לשקל)</summary><div class="g3">${['JPY','THB','USD'].map(c => `<label>${{JPY:'ין יפני',THB:'באט',USD:'דולר'}[c]}<input class="rate" data-c="${c}" type="number" step="any" inputmode="decimal" value="${rates[c]}"></label>`).join('')}</div></details></div>
-  ${open.length ? `<div class="miss">עוד לא שולם: ${open.map(i => esc(disp(i)) + ' (' + esc(money(i.amount, i.currency||'ILS')) + ')').join(' · ')}. כשמשלמות – פותחות, "עריכה", ומסמנות מי שילמה.</div>` : ''}
+  ${open.length ? `<h2 class="sec">עוד לא שולם</h2><div class="xl">${open.map(xrow).join('')}</div><p class="note">כדי לקבוע מי תשלם, או לסמן ששולם: פותחות, ולוחצות "עריכה".</p>` : ''}
   ${cat.length ? `<h2 class="sec">מי שילמה על מה</h2><p class="note">הסכום המלא שכל אחת שילמה, לפני החלוקה ביניכן. לחיצה על שורה פותחת את הפירוט.</p><div class="pps">${PEOPLE.map(person).join('')}</div>
   <h2 class="sec">כמה עלה עד עכשיו</h2><div class="card"><table class="mini cost"><tbody>${cat.map(([,ic,l,g]) => `<tr><td>${ico(ic)} ${l}</td><td>${m0(sum(g))}</td></tr>`).join('')}<tr class="sum"><td>סך הכל לשתינו</td><td>${m0(sum(cat.flatMap(g => g[3])))}</td></tr></tbody></table></div>` : ''}
   ${small.length ? `<h2 class="sec">הוצאות והעברות</h2><div class="xl">${small.map(xrow).join('')}</div>` : ''}
-  ${booked.length ? `<h2 class="sec">עוד לא שולם, או כל אחת לעצמה</h2><div class="xl">${booked.map(xrow).join('')}</div>` : ''}
+  ${each.length ? `<h2 class="sec">כל אחת לעצמה</h2><div class="xl">${each.map(xrow).join('')}</div>` : ''}
   ${exp.length ? '' : '<p class="empty">עוד אין הוצאות. הראשונה נכנסת בכפתור "הוצאה".</p>'}
   <p class="note">"כל אחת לעצמה" ו"עוד לא שולם" לא נכנסים לחשבון.</p>`;
 }
@@ -581,14 +583,15 @@ function openForm(it) {
   $('fDel').textContent = 'מחיקה'; delete $('fDel').dataset.sure;
   const country = page === 'thailand' ? 'TH' : 'JP';
   const f = {type:'attraction', country, currency: country==='JP'?'JPY':'THB', split:'both', ...(it||{})};
-  [['type','type'],['country','country'],['title','title'],['date','date'],['end','end'],['time','time'],['city','city'],['conf','conf'],['addr','addr'],['link','link'],['amount','amount'],['cur','currency'],['paid','paidBy'],['split','split'],['notes','notes'],['bookby','bookBy'],['prio','prio']].forEach(([i,k]) => $('f_'+i).value = f[k] ?? '');
+  [['type','type'],['country','country'],['title','title'],['date','date'],['end','end'],['time','time'],['city','city'],['conf','conf'],['addr','addr'],['link','link'],['amount','amount'],['cur','currency'],['paid','paidBy'],['payer','payer'],['split','split'],['notes','notes'],['bookby','bookBy'],['prio','prio']].forEach(([i,k]) => $('f_'+i).value = f[k] ?? '');
   $('f_title').value = bare(f.title); $('f_state').value = it && isTodo(it) ? 'todo' : 'ok';
   $('f_big').value = f.big == null ? '' : String(f.big === true || f.big === 'true');
   $('f_info').value = (f.info || []).map(([k,v]) => (k ? k + ': ' : '') + String(v ?? '').replace(/\s*\n\s*/g, ' · ')).join('\n');
-  $('f_file').value = '';
+  $('f_file').value = ''; $('f_payerL').hidden = !!$('f_paid').value;
   $('f_cur_file').textContent = it?.fileName ? 'קובץ קיים: ' + it.fileName + ' (קובץ חדש יחליף אותו)' : '';
   $('dlg').showModal();
 }
+$('f_paid').addEventListener('change', () => { $('f_payerL').hidden = !!$('f_paid').value; });
 const notesHtml = t => String(t).split('\n').map((l,n) => /^[☐☑]/.test(l) ? `<label class="ck"><input type="checkbox" data-ck="${n}"${l[0]==='☑'?' checked':''}><span>${esc(l.slice(1).trim())}</span></label>` : `<p>${esc(l)}</p>`).join('');
 function showDet(it) {
   const [ic, lb] = TYPES[it.type] || TYPES.other;
@@ -601,7 +604,7 @@ function showDet(it) {
   ${it.conf?`<p>מספר הזמנה: <b>${esc(it.conf)}</b></p>`:''}
   ${it.info?.length ? `<dl class="info">${it.info.map(([k,v]) => `${k ? `<dt>${esc(k)}</dt>` : ''}<dd${k ? '' : ' class="w"'}>${esc(v)}</dd>`).join('')}</dl>` : (it.addr?`<p>${esc(it.addr)}</p>`:'')}
   <div class="btns">${file}${link}${(it.addr || it.place || it.type==='hotel' || it.type==='attraction' || it.type==='food') ? `<a class="btn ghost" href="${esc(mapUrl(it))}" target="_blank" rel="noopener">${ico('map-pin')} במפה</a>` : ''}</div>
-  ${+it.amount?`<p>${ico('wallet')} ${esc(money(it.amount,it.currency||'ILS'))} · ${esc(it.paidBy==='agency'?'כל אחת לעצמה':it.paidBy?'שילמה: '+it.paidBy:'עוד לא שולם')}</p>`:''}
+  ${+it.amount?`<p>${ico('wallet')} ${esc(money(it.amount,it.currency||'ILS'))} · ${esc(it.paidBy==='agency'?'כל אחת לעצמה':it.paidBy?'שילמה: '+it.paidBy:['עוד לא שולם', payTxt(it)].filter(Boolean).join(' · '))}</p>`:''}
   ${it.notes?(it.info?.length?`<details><summary class="note">הערות נוספות</summary><p style="white-space:pre-wrap">${esc(it.notes)}</p></details>`:`<div class="nts">${notesHtml(it.notes)}</div>`):''}
   ${isTodo(it) ? `<div class="btns"><button class="btn up" id="dUp">${ico('upload')} הזמנו! העלאת האישור</button><button class="btn ghost" id="dDone">${ico('check')} סידרנו, בלי קובץ</button></div>` : ''}
   <div class="btns"><button class="btn ghost" id="dEdit">${ico('pencil')} עריכה</button></div>`;
@@ -701,7 +704,7 @@ onSubmit('frm', async () => {
   const todo = g('state') === 'todo', same = editId && todo === isTodo(old);
   const title = same && g('title') === bare(old.title) ? old.title : (todo ? '⏳ ' : '') + g('title');
   const notes = todo ? g('notes') : g('notes').replace(/^⏳\s*/, '');
-  const it = {...keep, type:g('type'), country:g('country'), title, date:g('date'), end:g('end'), time:g('time'), city:g('city'), conf:g('conf'), addr:g('addr'), link:g('link'), amount:g('amount'), currency:g('cur'), paidBy:g('paid'), split:g('split'), notes, bookBy:g('bookby'), prio:g('prio'), big: g('big') === '' ? null : g('big') === 'true', place: old.place || '', info:g('info').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = l.indexOf(':'); return m > 0 ? [l.slice(0,m).trim(), l.slice(m+1).trim()] : ['', l]; }), fileId:old.fileId||'', fileName:old.fileName||''};
+  const it = {...keep, type:g('type'), country:g('country'), title, date:g('date'), end:g('end'), time:g('time'), city:g('city'), conf:g('conf'), addr:g('addr'), link:g('link'), amount:g('amount'), currency:g('cur'), paidBy:g('paid'), payer:g('paid') ? '' : g('payer'), split:g('split'), notes, bookBy:g('bookby'), prio:g('prio'), big: g('big') === '' ? null : g('big') === 'true', place: old.place || '', info:g('info').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = l.indexOf(':'); return m > 0 ? [l.slice(0,m).trim(), l.slice(m+1).trim()] : ['', l]; }), fileId:old.fileId||'', fileName:old.fileName||''};
   const file = $('f_file').files[0];
   try {
     if (file) {
