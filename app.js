@@ -42,8 +42,8 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); retu
 const smooth = () => matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth';
 
 let pw = localStorage.getItem('trip_pw') || '';
-let docs = {}, items = [], recs = [], gyms = [], inbox = [], review = [], asks = [], rmeta = {}, files = {}, plans = {}, rates = {...DEF_RATES}, ranges = {};
-let page = 'home', bookFilter = 'all', bookState = 'yes', bookQ = '', recFilter = 'all', infoC = 'JP', infoTab = 'info', editId = null, recId = null;
+let docs = {}, items = [], mine = [], recs = [], gyms = [], inbox = [], review = [], asks = [], rmeta = {}, files = {}, plans = {}, rates = {...DEF_RATES}, ranges = {};
+let page = 'home', mineId = null, bookFilter = 'all', bookState = 'yes', bookQ = '', recFilter = 'all', infoC = 'JP', infoTab = 'info', editId = null, recId = null;
 let seq = 0, busy = 0, lastRaw = '', dirty = false, editing = null;
 /* typed but not yet on the server: both survive closing the app without internet */
 const drafts = lsGet('trip_drafts', {}), outbox = lsGet('trip_outbox', {});
@@ -75,11 +75,12 @@ const failed = e => toast(e?.offline ? 'לא נשמר – אין חיבור. נ�
 
 function absorb(all) {
   docs = {...all, ...outbox}; ranges = {}; rmeta = {}; files = {}; rates = {...DEF_RATES};
-  items = []; recs = []; gyms = []; inbox = []; review = []; asks = []; plans = {};
+  items = []; mine = []; recs = []; gyms = []; inbox = []; review = []; asks = []; plans = {};
   for (const [k, v] of Object.entries(docs)) {
     const [col, id] = k.split('/');
     if (col === 'items') items.push({id, ...v});
     else if (col === 'recs') recs.push({id, ...v});
+    else if (col === 'mine') mine.push({id, ...v});
     else if (col === 'gyms') gyms.push({id, ...v});
     else if (col === 'inbox') inbox.push({id, ...v});
     else if (col === 'review') review.push({id, ...v});
@@ -177,7 +178,7 @@ document.querySelectorAll('.outbtn').forEach(b => b.onclick = () => {
 /* ---------- routing ---------- */
 function route() {
   page = (location.hash || '#home').slice(1).split('-')[0] || 'home';
-  if (!['home','japan','thailand','bookings','tips','info','money','review'].includes(page)) page = 'home';
+  if (!['home','japan','thailand','bookings','tips','info','money','mine','review'].includes(page)) page = 'home';
   editing = null; bookQ = '';
   document.querySelectorAll('dialog[open]:not(#wdlg)').forEach(d => d.close());   // the phone's back button
   render();
@@ -225,9 +226,9 @@ function render() {
   const country = page === 'thailand' ? 'TH' : 'JP';
   document.body.classList.toggle('th', page === 'thailand');
   document.querySelectorAll('#nav a').forEach(a => { const on = a.getAttribute('href') === '#'+page; a.classList.toggle('on', on); on ? a.setAttribute('aria-current','page') : a.removeAttribute('aria-current'); });
-  document.title = ({japan:'יפן', thailand:'תאילנד', bookings:'כרטיסים', tips:'המלצות', info:'מידע', money:'כסף', review:'מה Claude חושב'}[page] || 'יפן ותאילנד') + ' · הטיול שלנו';
+  document.title = ({japan:'יפן', thailand:'תאילנד', bookings:'כרטיסים', tips:'המלצות', info:'מידע', money:'כסף', mine:'ההוצאות שלי', review:'מה Claude חושב'}[page] || 'יפן ותאילנד') + ' · הטיול שלנו';
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#'+page));
-  $('more').classList.toggle('on', ['tips','info','money','review'].includes(page));
+  $('more').classList.toggle('on', ['tips','info','money','mine','review'].includes(page));
   const nq = review.filter(r => r.status !== 'done' && (r.kind === 'question' || r.kind === 'urgent')).length;
   document.querySelectorAll('.bdg').forEach(b => { b.textContent = nq; b.hidden = !nq; });
   dirty = false;
@@ -238,6 +239,7 @@ function render() {
   else if (page === 'tips') v.innerHTML = renderTips();
   else if (page === 'info') v.innerHTML = renderInfo();
   else if (page === 'review') v.innerHTML = renderReview();
+  else if (page === 'mine') v.innerHTML = renderMine();
   else v.innerHTML = renderMoney();
   v.querySelectorAll('details[data-k]').forEach(d => { if (d.dataset.k in folds) d.open = folds[d.dataset.k]; });
   v.querySelectorAll('textarea').forEach(grow);
@@ -585,13 +587,56 @@ function renderMoney() {
   ${exp.length ? '' : '<p class="empty">עוד אין הוצאות. הראשונה נכנסת בכפתור "הוצאה".</p>'}
   <p class="note">"כל אחת לעצמה" ו"עוד לא שולם" לא נכנסים לחשבון.</p>`;
 }
+/* the money of the country the day is in */
+const curOf = t => t >= ranges.TH[0] && t <= ranges.TH[1] ? 'THB' : t >= ranges.JP[0] && t <= ranges.JP[1] ? 'JPY' : 'ILS';
 function openExp(kind) {
   $('efrm').reset(); $('e_kind').value = kind; $('e_who').value = me() || 'עמית'; $('e_date').value = fd(new Date());
-  const t = fd(new Date()); $('e_cur').value = kind === 't' ? 'ILS' : t >= ranges.TH[0] && t <= ranges.TH[1] ? 'THB' : t >= ranges.JP[0] && t <= ranges.JP[1] ? 'JPY' : 'ILS';
+  $('e_cur').value = kind === 't' ? 'ILS' : curOf(fd(new Date()));
   $('eTitle').textContent = kind === 't' ? 'החזרנו כסף' : 'הוצאה חדשה';
   $('e_whoL').firstChild.textContent = kind === 't' ? 'מי העבירה' : 'מי שילמה';
   $('e_nameL').hidden = $('e_splitL').hidden = kind === 't'; $('e_name').required = kind !== 't';
   $('edlg').showModal();
+}
+
+/* ---------- my own expenses: only the person using this phone, never part of the shared account ---------- */
+const MCAT = {food:['utensils','אוכל'], shop:['shopping-bag','קניות'], ride:['train-front','תחבורה'], fun:['ferris-wheel','אטרקציות ובילוי'], other:['tag','אחר']};
+const mcat = x => MCAT[x.cat] ? x.cat : 'other';
+const mineOf = who => mine.filter(x => x.by === who && +x.amount > 0);
+function renderMine() {
+  const who = me();
+  const head = `<h2 class="sec">${ico('wallet')} ההוצאות שלי</h2>`;
+  if (!who) return head + `<p class="empty">קודם בוחרים מי משתמשת במכשיר הזה.<br><button class="btn sm swme2">מי אני?</button></p>`;
+  const l = mineOf(who).sort((a,b) => (b.date||'').localeCompare(a.date||'') || (b.created||'').localeCompare(a.created||''));
+  const ils = x => +x.amount * (rates[x.currency] || 1), sum = a => a.reduce((s,x) => s + ils(x), 0);
+  const m0 = n => `<span class="nw">${Math.round(n).toLocaleString('he-IL')} ₪</span>`;
+  const today = fd(new Date()), tl = l.filter(x => x.date === today);
+  const byCur = {}; l.forEach(x => byCur[x.currency||'ILS'] = (byCur[x.currency||'ILS']||0) + +x.amount);
+  const cats = Object.entries(MCAT).map(([k,[ic,lb]]) => [ic, lb, l.filter(x => mcat(x) === k)]).filter(g => g[2].length).sort((a,b) => sum(b[2]) - sum(a[2]));
+  const land = [['JP','יפן'],['TH','תאילנד']].map(([c,lb]) => [lb, l.filter(x => (x.country || (x.date >= ranges.TH[0] ? 'TH' : 'JP')) === c)]).filter(g => g[1].length);
+  const days = []; l.forEach(x => { const d = days.find(g => g[0] === (x.date||'')); d ? d[1].push(x) : days.push([x.date||'', [x]]); });
+  const row = x => { const [ic, lb] = MCAT[mcat(x)];
+    return `<div class="xr" role="button" tabindex="0" data-mine="${esc(x.id)}"><div><b>${ico(ic)} ${esc(x.title || lb)}</b><small>${esc([x.title ? lb : '', ('mine/'+x.id) in outbox && 'מחכה לאינטרנט'].filter(Boolean).join(' · '))}</small></div>
+    <div class="xa"><b class="nw">${esc(money(x.amount, x.currency||'ILS'))}</b>${x.currency && x.currency !== 'ILS' ? `<small>≈ ${m0(ils(x))}</small>` : ''}</div></div>`; };
+  return head + `<p class="note">רק ההוצאות של ${esc(who)} בטיול עצמו, לעצמה. הן לא נכנסות לחשבון המשותף בדף "כסף".</p>
+  <div class="card"><div class="ow">הוצאתי עד עכשיו</div><div class="big">${m0(sum(l))}</div>
+  ${Object.keys(byCur).length > 1 || !byCur.ILS ? `<p class="note">${Object.entries(byCur).map(([c,n]) => esc(money(n,c))).join(' · ')}</p>` : ''}
+  ${tl.length ? `<p class="note">היום: <b>${m0(sum(tl))}</b> (${tl.length === 1 ? 'הוצאה אחת' : tl.length + ' הוצאות'})</p>` : ''}
+  <div class="btns"><button class="btn" data-mine-add>${ico('plus')} הוצאה שלי</button></div></div>
+  ${cats.length ? `<h2 class="sec">על מה</h2><div class="card"><table class="mini cost"><tbody>${cats.map(([ic,lb,g]) => `<tr><td>${ico(ic)} ${lb} <small class="note">(${g.length})</small></td><td>${m0(sum(g))}</td></tr>`).join('')}
+    ${land.length > 1 ? land.map(([lb,g]) => `<tr class="sub"><td>ב${lb}</td><td>${m0(sum(g))}</td></tr>`).join('') : ''}</tbody></table></div>` : ''}
+  ${days.map(([d,g]) => `<div class="dh mday"><b>${esc(d ? nice(d) : 'בלי תאריך')}</b><span>${m0(sum(g))}</span></div><div class="xl">${g.map(row).join('')}</div>`).join('')
+    || '<p class="empty">עוד אין כאן כלום. כל קפה, מזכרת או נסיעה – "הוצאה שלי", וזה נכנס לכאן.</p>'}
+  <p class="note">הסכומים בשקלים לפי שערי המטבע בדף "כסף".</p>`;
+}
+/* the country's money on that day; before the trip that is Japan's */
+const myCur = d => d && d < ranges.JP[0] ? 'JPY' : curOf(d);
+function openMine(x) {
+  mineId = x?.id || null; $('myfrm').reset();
+  $('myTitle').textContent = x ? 'עריכת הוצאה' : 'הוצאה שלי'; $('myDel').hidden = !x; $('myDel').textContent = 'מחיקה'; delete $('myDel').dataset.sure;
+  const t = fd(new Date());
+  $('my_amount').value = x?.amount ?? ''; $('my_cur').value = x?.currency || myCur(t); delete $('my_cur').dataset.set; $('my_title').value = x?.title || ''; $('my_date').value = x?.date || t;
+  ($('myfrm').querySelector(`input[name=my_cat][value="${x ? mcat(x) : 'food'}"]`)).checked = true;
+  $('mydlg').showModal(); if (!x) setTimeout(() => $('my_amount').focus(), 50);
 }
 
 /* ---------- files ---------- */
@@ -684,7 +729,7 @@ document.querySelectorAll('.addbtn').forEach(b => b.onclick = () => $('adlg').sh
 $('more').onclick = () => $('mdlg').showModal();
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if ((e.target === d && !d.querySelector('form') && (d.id !== 'wdlg' || me())) || e.target.closest('[data-x]')) d.close(); }));
 $('mdlg').addEventListener('click', e => { if (e.target.closest('a')) $('mdlg').close(); });
-$('adlg').addEventListener('click', e => { const a = e.target.closest('[data-add]')?.dataset.add; if (!a) return; $('adlg').close(); ({up: () => openUpload(), exp: () => openExp('e'), rec: () => openRec(null), man: () => openForm(null), paste: openPaste})[a](); });
+$('adlg').addEventListener('click', e => { const a = e.target.closest('[data-add]')?.dataset.add; if (!a) return; $('adlg').close(); ({up: () => openUpload(), exp: () => openExp('e'), mine: () => openMine(null), rec: () => openRec(null), man: () => openForm(null), paste: openPaste})[a](); });
 $('wdlg').addEventListener('click', e => { const w = e.target.closest('[data-me]')?.dataset.me; if (!w) return; localStorage.setItem('trip_me', w); $('wdlg').close(); $('whoami').textContent = w; toast('היי ' + w + ' 👋'); });
 document.querySelectorAll('.swme').forEach(b => b.onclick = e => { e.preventDefault(); $('mdlg').close(); $('wdlg').showModal(); });
 $('wdlg').addEventListener('cancel', e => { if (!me()) e.preventDefault(); });
@@ -697,6 +742,9 @@ $('view').addEventListener('click', e => {
   if (e.target.closest('[data-up]')) { openUpload(); return; }
   if (e.target.closest('#saveAll')) { saveAll(); return; }
   const ex = e.target.closest('[data-exp]'); if (ex) { openExp(ex.dataset.exp); return; }
+  if (e.target.closest('[data-mine-add]')) { openMine(null); return; }
+  const mi = e.target.closest('[data-mine]'); if (mi) { const x = mine.find(m => m.id === mi.dataset.mine); if (x) openMine(x); return; }
+  if (e.target.closest('.swme2')) { $('wdlg').showModal(); return; }
   const pe = e.target.closest('[data-pe]'); if (pe) { editing = pe.dataset.pe; render(); const t = document.querySelector('textarea.plan'); t?.focus(); t?.setSelectionRange(t.value.length, t.value.length); return; }
   const pn = e.target.closest('[data-pdone]'); if (pn) { flushPlan(pn.dataset.pdone); editing = null; render(); return; }
   if (e.target.closest('[data-check]')) { ask(); return; }
@@ -748,6 +796,22 @@ onSubmit('efrm', async () => {
   try { const sent = await save('items/i' + Date.now().toString(36) + Math.random().toString(36).slice(2,6), it, true); $('edlg').close(); render(); toast(sent ? 'נוסף ✓' : 'נשמר בטלפון, יעלה לבד כשיחזור החיבור'); }
   catch (err) { failed(err); }
 });
+onSubmit('myfrm', async () => {
+  const amount = $('my_amount').value.trim(), date = $('my_date').value;
+  if (!(+amount > 0)) { toast('חסר סכום', 1); $('my_amount').focus(); return; }
+  const old = mine.find(m => m.id === mineId) || {}, isNew = !mineId;
+  const x = {by: old.by || me(), title: $('my_title').value.trim(), amount, currency: $('my_cur').value, cat: $('myfrm').querySelector('input[name=my_cat]:checked')?.value || 'other',
+    date, country: date && date >= ranges.TH[0] ? 'TH' : 'JP', created: old.created || new Date().toISOString()};
+  const id = mineId || ('m' + Date.now().toString(36) + Math.random().toString(36).slice(2,6));
+  try { const sent = await save('mine/' + id, x, isNew); $('mydlg').close(); render(); toast(sent ? (isNew ? 'נוסף ✓' : 'נשמר ✓') : 'נשמר בטלפון, יעלה לבד כשיחזור החיבור'); }
+  catch (err) { failed(err); }
+});
+$('my_cur').addEventListener('change', () => { $('my_cur').dataset.set = 1; });
+$('my_date').addEventListener('change', () => { if (!mineId && !$('my_cur').dataset.set && $('my_date').value) $('my_cur').value = myCur($('my_date').value); });
+$('myDel').onclick = async () => {
+  if (!$('myDel').dataset.sure) { $('myDel').dataset.sure = 1; $('myDel').textContent = 'למחוק? לחצו שוב'; return; }
+  try { await del('mine/' + mineId); $('mydlg').close(); render(); toast('נמחק'); } catch { toast('לא נמחק – אין חיבור', 1); }
+};
 onSubmit('frm', async () => {
   const g = i => $('f_'+i).value.trim();
   const old = items.find(i => i.id === editId) || {};

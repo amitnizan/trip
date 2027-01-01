@@ -272,6 +272,16 @@ summary::-webkit-details-marker{display:none}
 .who{display:table;margin:3px 0 0;margin-inline-start:auto;padding:1px 10px;border-radius:99px;background:color-mix(in srgb,var(--acc) 13%,var(--card));color:var(--acc);font-size:13px;font-weight:600}
 .who.next{background:var(--warn);color:inherit}
 
+/* my own expenses */
+.mday{margin:18px 4px 6px}.mday span{font-weight:700;color:var(--ink)}
+.cost tr.sub td{font-size:14px;color:var(--mute);font-weight:500}
+.mcat{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px}
+.mcat label{display:block;position:relative;color:var(--ink)}
+.mcat input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
+.mcat span{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);font:500 15px Heebo,sans-serif;min-height:42px;cursor:pointer}
+.mcat input:checked+span{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.mcat input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}
+
 /* ---------- controls ---------- */
 .btn{background:var(--ink);color:var(--bg);border:1px solid transparent;border-radius:14px;padding:10px 18px;font:600 16px Heebo,sans-serif;cursor:pointer;min-height:46px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .1s,opacity .15s}
 .btn:active{transform:scale(.98)}
